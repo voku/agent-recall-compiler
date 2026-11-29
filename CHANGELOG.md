@@ -6,6 +6,10 @@ The format follows Keep a Changelog, and this project uses semantic versioning w
 
 ## [Unreleased]
 
+### Added
+
+- `ReviewCli::withCoverageClaims(list<ReviewCoverageClaim>)` returns a `ReviewCli` whose `review blindspots` and `review code` commands render the given coverage claims, exactly as `ReviewAuditPreparer::prepare(coverageClaims:)` and `CodeReviewPromptBuilder::build()` do. Claims cannot be expressed as argv, so an embedding host that records them (voku/agent-loop) passes them here when it dispatches the CLI; before, `review blindspots` always wrote a claim-less prompt for the same Contract revision and snapshot. The claim list is validated when it is passed (the same limits: at most 256, no repeated pair); claims never enter the audit report or its digest, the original `ReviewCli` is not changed, and without claims both prompts are byte-identical to 0.29.16 (voku/agent-loop#1263).
+
 ## [0.29.16] - 2026-11-29
 
 ### Added

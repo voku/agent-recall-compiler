@@ -9,7 +9,27 @@ use RuntimeException;
 
 final class ReviewCli
 {
+    /** @var list<ReviewCoverageClaim> */
+    private array $coverageClaims = [];
+
     public function __construct(private readonly string $workspacePath) {}
+
+    /**
+     * The same CLI with unverified implementing-agent coverage claims for the `blindspots` and `code` prompts.
+     *
+     * Claims cannot be expressed as argv, so an embedding host that owns them (for example `voku/agent-loop`,
+     * which records them on its Contract) passes them here. They reach the semantic prompts only, never the
+     * audit report or its digest, exactly as through `ReviewAuditPreparer::prepare()`.
+     *
+     * @param list<ReviewCoverageClaim> $claims
+     */
+    public function withCoverageClaims(array $claims): self
+    {
+        $cli = clone $this;
+        $cli->coverageClaims = ReviewCoverageClaimList::fromList($claims)->claims;
+
+        return $cli;
+    }
 
     /** @param list<string> $argv */
     public function run(array $argv): int
@@ -88,6 +108,7 @@ final class ReviewCli
             contractRevision: $contractRevision,
             implementationSnapshot: $implementationSnapshot,
             promptOptions: $promptOptions,
+            coverageClaims: $this->coverageClaims,
         );
         $report = $artifact->report;
 
@@ -110,7 +131,7 @@ final class ReviewCli
             throw new RuntimeException('Unable to create review directory: ' . $directory);
         }
 
-        $prompt = (new CodeReviewPromptBuilder($this->workspacePath))->build($taskId, $outputDir, $promptOptions);
+        $prompt = (new CodeReviewPromptBuilder($this->workspacePath))->build($taskId, $outputDir, $promptOptions, $this->coverageClaims);
         $path = $directory . '/' . $taskId . '.code.prompt.md';
         ReviewFileWriter::write($this->workspacePath, $path, $prompt);
 
