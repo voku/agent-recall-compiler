@@ -252,7 +252,7 @@ Compilation fails closed when selected input cannot form a coherent trusted inst
 
 Recall can include Git-tracked Skills and ADRs through a bounded document manifest. Documents are selected by explicit path-scope overlap, tag overlap, or project-wide scope; the compiler does not scan an arbitrary documentation tree and ask an LLM what looks useful.
 
-Active hard constraints are loaded from configured manifests and bring their own exact validation commands. Conflicting, inactive, superseded, malformed, or validation-incomplete constraints fail compilation rather than silently weakening the task contract.
+Active hard constraints are loaded from configured manifests and bring their own exact validation commands. Conflicting, superseded, malformed, or validation-incomplete constraints fail compilation rather than silently weakening the task contract. In-scope constraints that are not `active` are excluded and recorded as `inactive` in the selection report.
 
 For provider, precedence, and artifact details, see [Recall provider architecture](recall-provider-architecture.md).
 

@@ -13,7 +13,7 @@
 
 You get:
 
-- **Replayable briefings.** Identical inputs produce an identical `recall.bundle.json`, and `system.md` names its bundle SHA-256, so you can prove which briefing an agent received.
+- **Replayable briefings.** Identical inputs produce an identical `recall.bundle.json`, `system.md` names that bundle's SHA-256, and `meta.json` records the SHA-256 of `system.md` and every other immutable artifact, so you can tell exactly which briefing was compiled (proving an agent actually received it needs host evidence).
 - **No invented confidence.** Every briefing makes the agent label each material conclusion `VERIFIED`, `INFERRED`, `ASSUMED`, `BLOCKED` or `CONTRADICTED`; every exposed source carries provenance, and missing evidence stays `UNKNOWN`.
 - **Fail closed, never filler.** Conflicting guidance or invalid constraints abort the compile instead of emitting a misleading briefing; with no learning root at all, Recall selects no guidance instead of inventing any.
 
@@ -39,6 +39,7 @@ vendor/bin/agent-recall-compiler compile \
 
 ```text
 Briefing compiled successfully under: /path/to/project/.agent-loop/recall/DEMO-1/
+- compilation ID: compilation.DEMO-1.<timestamp>.<suffix>
 - system.md (selected guidance: 0, selected constraints: 0)
 - recall.bundle.json (canonical, replayable)
 - facts.json and selection-report.json
@@ -60,6 +61,7 @@ Before close-out, complete the generated outcome draft and record it:
 
 ```bash
 vendor/bin/agent-recall-compiler log-outcome \
+  --root .agent-loop/learning \
   --draft .agent-loop/recall/DEMO-1/recall-log.draft.json \
   --by "<agent-or-human>" \
   --commit "<commit-or-working-tree>"
@@ -67,7 +69,7 @@ vendor/bin/agent-recall-compiler log-outcome \
 
 The draft starts with no outcome rows. Add a row only for selected guidance that actually changed, confirmed, or misled the work; unjudged selections are neutral and still recorded as selection events.
 
-Next steps: pass `--root` for a learning root elsewhere (for example `--root infra/doc/agent-learning`), add `--target "App\\Service\\UserService::save" --map-index .agent-map/php-symbols.json` for exact agent-map context, or generate review artifacts with `review blindspots <task-id> --output-dir .agent-loop/recall/<task-id>` (the `review` commands default to `.agent-recall/current`). Run `vendor/bin/agent-recall-compiler help` for every command and option.
+Next steps: pass `--root` for a learning root elsewhere (for example `--root infra/doc/agent-learning`) and use the same value for `compile` and `log-outcome`, add `--target "App\\Service\\UserService::save" --map-index .agent-map/php-symbols.json` for exact agent-map context, or generate review artifacts with `review blindspots <task-id> --output-dir .agent-loop/recall/<task-id>` (the `review` commands default to `.agent-recall/current`). Run `vendor/bin/agent-recall-compiler help` for every command and option.
 
 ## How it works
 

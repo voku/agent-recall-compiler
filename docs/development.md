@@ -28,6 +28,7 @@ composer ci
 Equivalent focused commands are:
 
 ```bash
+composer validate --strict
 composer test
 composer phpstan
 ```
