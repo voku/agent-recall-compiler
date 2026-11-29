@@ -19,8 +19,10 @@ final class ReviewPromptBuilder
 
     public function __construct(private readonly string $workspacePath) {}
 
-    public function buildBlindSpotPrompt(ReviewReport $report, string $outputDir): string
+    /** @param list<ReviewCoverageClaim> $coverageClaims */
+    public function buildBlindSpotPrompt(ReviewReport $report, string $outputDir, array $coverageClaims = []): string
     {
+        $claimLines = ReviewCoverageClaimList::fromList($coverageClaims)->promptLines();
         $artifacts = $this->collectArtifacts($report->taskId, $outputDir);
         $lines = [
             '# L2 blind-spot analysis prompt for ' . $report->taskId,
@@ -46,17 +48,20 @@ final class ReviewPromptBuilder
             'Review findings are investigation candidates, not instructions to modify code.',
             'Close readiness must be BLOCKED, NEEDS HUMAN REVIEW, or READY FOR HUMAN CLOSE.',
             '',
+        ], $claimLines, [
             '## Artifacts',
             '',
         ]);
         return $this->appendArtifacts($lines, $artifacts);
     }
 
-    public function buildCodeReviewPrompt(string $taskId, string $outputDir): string
+    /** @param list<ReviewCoverageClaim> $coverageClaims */
+    public function buildCodeReviewPrompt(string $taskId, string $outputDir, array $coverageClaims = []): string
     {
         if (!BlindSpotReviewer::isValidTaskId($taskId)) {
             throw new RuntimeException('Invalid task id.');
         }
+        $claimLines = ReviewCoverageClaimList::fromList($coverageClaims)->promptLines();
         $artifacts = $this->collectArtifacts($taskId, $outputDir);
         foreach ($this->taskFilesFromMeta($outputDir) as $file) {
             $this->addArtifact($artifacts, $file);
@@ -71,6 +76,7 @@ final class ReviewPromptBuilder
             'An unavailable optional lens is not a blocker. Return `STATUS: blocked` only when required task or source evidence is unavailable, and name the exact gap.',
             'Preserve the terminal `STATUS: findings|clean|blocked` result. Do not treat it as workflow approval or claim commands were run.',
             '',
+            ...$claimLines,
             '## Artifacts',
             '',
         ];

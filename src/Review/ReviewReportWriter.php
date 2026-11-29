@@ -15,8 +15,10 @@ final class ReviewReportWriter
         $this->paths = new ReviewReportPaths($workspacePath);
     }
 
-    public function write(ReviewReport $report, string $outputDir, ?ReviewPromptOptions $promptOptions = null): void
+    /** @param list<ReviewCoverageClaim> $coverageClaims */
+    public function write(ReviewReport $report, string $outputDir, ?ReviewPromptOptions $promptOptions = null, array $coverageClaims = []): void
     {
+        $claims = ReviewCoverageClaimList::fromList($coverageClaims)->claims;
         $directory = $this->paths->reviewsDirectory($outputDir);
         if (!is_dir($directory) && !mkdir($directory, 0o775, true) && !is_dir($directory)) {
             throw new RuntimeException('Unable to create review directory: ' . $directory);
@@ -28,7 +30,7 @@ final class ReviewReportWriter
         }
         ReviewFileWriter::write($this->workspacePath, $this->paths->json($report->taskId, $outputDir), $json . "\n");
         ReviewFileWriter::write($this->workspacePath, $this->paths->markdown($report->taskId, $outputDir), $this->toMarkdown($report));
-        $prompt = (new BlindSpotPromptBuilder($this->workspacePath))->build($report, $outputDir, $promptOptions);
+        $prompt = (new BlindSpotPromptBuilder($this->workspacePath))->build($report, $outputDir, $promptOptions, $claims);
         ReviewFileWriter::write($this->workspacePath, $this->paths->prompt($report->taskId, $outputDir), $prompt);
     }
 
