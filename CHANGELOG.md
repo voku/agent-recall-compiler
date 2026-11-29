@@ -6,9 +6,11 @@ The format follows Keep a Changelog, and this project uses semantic versioning w
 
 ## [Unreleased]
 
+## [0.29.15] - 2026-11-29
+
 ### Changed
 
-- The `system.md` Context Explain Plan now counts unselected agent-map edit-context candidates by omission reason, as it already does for project capabilities, irrelevant guidance and Learning precedents, instead of rendering a provenance block per candidate. Each omitted symbol and its reason are still listed once under "Repository Edit Context" > "Omitted Context", and `selection-report.json.context_explain`, `facts.json` and the bundle are unchanged. For an exact `Arrayy\Arrayy::create` target in `voku/arrayy` (382 omitted candidates), the briefing shrank from 239,490 to 76,593 bytes (#174).
+- The `system.md` Context Explain Plan now counts unselected agent-map edit-context candidates by omission reason, as it already does for project capabilities, irrelevant guidance and Learning precedents, instead of rendering a provenance block per candidate. Each omitted symbol and its reason are still listed once under "Repository Edit Context" > "Omitted Context", and `selection-report.json.context_explain`, `facts.json` and the bundle are unchanged. For an exact `Arrayy\Arrayy::create` target in `voku/arrayy` (382 omitted candidates), the briefing shrank from 239,490 to 76,593 bytes (#174, #314).
 
 ## [0.29.14] - 2026-11-28
 
