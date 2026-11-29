@@ -23,12 +23,16 @@ final readonly class ReviewAuditPreparer
         }
     }
 
+    /**
+     * @param list<ReviewCoverageClaim> $coverageClaims unverified implementing-agent coverage claims rendered into the semantic review prompt only
+     */
     public function prepare(
         string $taskId,
         string $outputDirectory,
         ?int $contractRevision = null,
         ?string $implementationSnapshot = null,
         ?ReviewPromptOptions $promptOptions = null,
+        array $coverageClaims = [],
     ): ReviewReportArtifact {
         if (!BlindSpotReviewer::isValidTaskId($taskId)) {
             throw new InvalidArgumentException('Review audit task id is invalid.');
@@ -42,6 +46,8 @@ final readonly class ReviewAuditPreparer
             );
         }
 
+        $claims = ReviewCoverageClaimList::fromList($coverageClaims)->claims;
+
         $report = (new BlindSpotReviewer($this->workspacePath))->review($taskId, $outputDirectory);
         if ($contractRevision !== null) {
             $report = new ReviewReport(
@@ -52,7 +58,7 @@ final readonly class ReviewAuditPreparer
             );
         }
 
-        (new ReviewReportWriter($this->workspacePath))->write($report, $outputDirectory, $promptOptions);
+        (new ReviewReportWriter($this->workspacePath))->write($report, $outputDirectory, $promptOptions, $claims);
 
         $artifact = (new ReviewReportReader($this->workspacePath))->read($taskId, $outputDirectory);
         if (!$artifact instanceof ReviewReportArtifact) {

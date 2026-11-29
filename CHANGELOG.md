@@ -6,6 +6,10 @@ The format follows Keep a Changelog, and this project uses semantic versioning w
 
 ## [Unreleased]
 
+### Added
+
+- `ReviewCoverageClaim` and an optional trailing `list<ReviewCoverageClaim> $coverageClaims = []` argument on `ReviewAuditPreparer::prepare()` let a host such as `voku/agent-loop` list the focused tests a Contract revision added, each with the acceptance criterion it claims to cover. `ReviewCoverageClaim::forCriterion()` computes the criterion's `sha256:` digest, and `ReviewCoverageClaim::withDigest()` rejects a digest that does not match. Unsafe test paths, control characters, oversized values, more than 256 claims and repeated (test path, digest) pairs are rejected before anything is written. Claims appear in a "Focused-test coverage claims (unverified)" section of the blind-spot review prompt, and of the code-review prompt through `CodeReviewPromptBuilder::build()`. The section asks the reviewer to verify each claim and report criteria without one, and says claims are not evidence or approval. Claims never enter the JSON or Markdown audit report or its digest. Without claims, both prompts are byte-identical to 0.29.15 (voku/agent-loop#1263).
+
 ## [0.29.15] - 2026-11-29
 
 ### Changed

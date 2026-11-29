@@ -8,9 +8,10 @@ final class BlindSpotPromptBuilder
 {
     public function __construct(private readonly string $workspacePath) {}
 
-    public function build(ReviewReport $report, string $outputDir, ?ReviewPromptOptions $options = null): string
+    /** @param list<ReviewCoverageClaim> $coverageClaims */
+    public function build(ReviewReport $report, string $outputDir, ?ReviewPromptOptions $options = null, array $coverageClaims = []): string
     {
-        $prompt = (new ReviewPromptBuilder($this->workspacePath))->buildBlindSpotPrompt($report, $outputDir);
+        $prompt = (new ReviewPromptBuilder($this->workspacePath))->buildBlindSpotPrompt($report, $outputDir, $coverageClaims);
         $parts = explode("\n", $prompt, 2);
         $heading = $parts[0];
         $body = $parts[1] ?? '';
