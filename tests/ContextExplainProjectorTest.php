@@ -11,6 +11,7 @@ use voku\AgentRecallCompiler\ExclusionReason;
 use voku\AgentRecallCompiler\GuidanceType;
 use voku\AgentRecallCompiler\RecallResult;
 use voku\AgentRecallCompiler\Rendering\ContextExplainRenderer;
+use voku\AgentRecallCompiler\Rendering\EditContextRenderer;
 use voku\AgentRecallCompiler\SelectionReason;
 use voku\AgentRecallCompiler\TaskBrief;
 
@@ -90,6 +91,57 @@ final class ContextExplainProjectorTest extends TestCase
         self::assertFalse($byWhat['method:App\\Import\\ImportUsers::run']['selected']);
         self::assertSame('derived_navigation', $byWhat['method:App\\Import\\ImportUsers::run']['authority']);
         self::assertSame('maximum caller count reached', $byWhat['method:App\\Import\\ImportUsers::run']['why_not']);
+    }
+
+    public function testOmittedEditContextCandidatesAreCountedOnceInTheRuntimePrompt(): void
+    {
+        $omitted = [];
+        foreach (['ImportUsers::run', 'ExportUsers::run', 'SyncUsers::run'] as $method) {
+            $omitted[] = ['symbol_id' => 'method:App\\' . $method, 'role' => 'change_candidate', 'reason' => 'maximum caller count reached'];
+        }
+        $omitted[] = ['symbol_id' => 'method:App\\Tests\\UserTest::testSave', 'role' => 'verification', 'reason' => 'maximum test count reached'];
+        $facts = [[
+            'id' => 'map.edit-context.user-service',
+            'type' => 'edit_context',
+            'authority' => 'project_metadata',
+            'source_ref' => '.agent-map/php-symbols.json#App\\Service\\UserService::save',
+            'payload' => [
+                'slices' => [[
+                    'path' => 'src/Service/UserService.php',
+                    'line_start' => 10,
+                    'line_end' => 20,
+                    'roles' => ['primary'],
+                    'reasons' => ['requested edit target'],
+                    'evidence_ids' => ['symbol:save'],
+                ]],
+                'omitted' => $omitted,
+            ],
+        ]];
+
+        $items = (new ContextExplainProjector())->project(
+            new TaskBrief('ARC-17', 'Explain context.', ['src/Service/UserService.php']),
+            $facts,
+            new RecallResult([], [], []),
+        );
+        // The durable projection keeps one provenance item per omitted candidate.
+        self::assertCount(4, array_filter($items, static fn (array $item): bool => $item['kind'] === 'map_omission'));
+
+        $markdown = (new ContextExplainRenderer())->render($items);
+        self::assertStringContainsString('### src/Service/UserService.php:10-20', $markdown);
+        self::assertStringNotContainsString('### method:', $markdown);
+        self::assertStringContainsString('### Omitted Edit-Context Candidates', $markdown);
+        self::assertStringContainsString('**Omitted from runtime context**: 4', $markdown);
+        self::assertStringContainsString('**maximum caller count reached**: 3', $markdown);
+        self::assertStringContainsString('**maximum test count reached**: 1', $markdown);
+        self::assertStringContainsString('UNKNOWN', $markdown);
+        self::assertStringContainsString('selection-report.json.context_explain', $markdown);
+
+        // Each omitted symbol stays visible exactly once, with its reason, in the edit context section.
+        $editContext = (new EditContextRenderer())->render($facts);
+        foreach ($omitted as $candidate) {
+            self::assertSame(1, substr_count($editContext . $markdown, $candidate['symbol_id']));
+            self::assertStringContainsString('`' . $candidate['symbol_id'] . '`: ' . $candidate['reason'], $editContext);
+        }
     }
 
     public function testCapabilitiesDocumentsPromptsAndGuidanceKeepTheirEvidenceBoundaries(): void

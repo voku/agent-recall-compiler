@@ -49,7 +49,18 @@ final readonly class ContextExplainRenderer
         $omittedLearningPrecedents = [];
         /** @var array<string, int> $omittedIrrelevantGuidance */
         $omittedIrrelevantGuidance = [];
+        /** @var array<string, int> $omittedMapCandidates */
+        $omittedMapCandidates = [];
         foreach ($items as $item) {
+            // Each omitted candidate is already listed with its reason under "Repository Edit Context";
+            // repeating it here as a full provenance block grows the prompt with every candidate considered.
+            if ($item['kind'] === 'map_omission' && !$item['selected']) {
+                $reason = $this->omissionReason($item['why_not'] ?? null);
+                $omittedMapCandidates[$reason] = ($omittedMapCandidates[$reason] ?? 0) + 1;
+
+                continue;
+            }
+
             if (!$item['selected'] && $this->isOmittableProjectCapability($item['kind'])) {
                 $omittedProjectCapabilities[$item['kind']] = ($omittedProjectCapabilities[$item['kind']] ?? 0) + 1;
 
@@ -107,6 +118,19 @@ final readonly class ContextExplainRenderer
             $lines[] = '- **Omitted from runtime context**: ' . array_sum($omittedIrrelevantGuidance);
             $lines[] = '- **Durable detail**: complete per-guidance provenance remains in `selection-report.json.context_explain`.';
             foreach ($omittedIrrelevantGuidance as $reason => $count) {
+                $lines[] = '- **' . $reason . '**: ' . $count;
+            }
+            $lines[] = '';
+        }
+
+        if ($omittedMapCandidates !== []) {
+            ksort($omittedMapCandidates, SORT_STRING);
+            $lines[] = '### Omitted Edit-Context Candidates';
+            $lines[] = '- **Omitted from runtime context**: ' . array_sum($omittedMapCandidates);
+            $lines[] = '- **State**: UNKNOWN; considered by agent-map while bounding edit context, not inspected. Investigate a candidate before asserting it is unaffected.';
+            $lines[] = '- **Listed**: each omitted symbol and its reason appears under "Repository Edit Context" > "Omitted Context".';
+            $lines[] = '- **Durable detail**: complete per-candidate provenance remains in `selection-report.json.context_explain`.';
+            foreach ($omittedMapCandidates as $reason => $count) {
                 $lines[] = '- **' . $reason . '**: ' . $count;
             }
             $lines[] = '';
