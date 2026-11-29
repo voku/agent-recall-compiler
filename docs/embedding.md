@@ -125,3 +125,22 @@ Compilation returns a receipt, not an assertion that the evidence was consumed o
 When a host needs only the persisted fact document, use `voku\AgentRecallCompiler\Output\RecallFactsDocumentReader::readFromOutputDirectory($outputDirectory)`. It returns `null` when the document is absent and throws on invalid schema or malformed JSON. Inspect the returned `RecallFactsDocument::facts` collection by `RecallFact::type`. The Map provider (contract `3.x`) no longer emits implicit repository-wide `architecture_discovery` facts for tasks without explicit file or symbol targets; facts persisted by older provider versions may still carry that type. When a host genuinely needs repository-wide architecture evidence, run `agent-map discover` explicitly on a fresh Map.
 
 These are read-only APIs. Do not reconstruct `facts.json` paths, decode its private schema in consumers, or inject repository-wide discovery into every `system.md`. The host still owns deciding whether to investigate, and Map owns navigation semantics.
+
+## Shipped assets and PackageResources
+
+`agent-recall-compiler` bundles its first-party operating-prompt recipe catalog and consumer skill under `resources/skills/agent-recall-consumer/`.
+
+Consumers and orchestrators can resolve asset paths programmatically via `voku\AgentRecallCompiler\PackageResources` instead of constructing fragile relative paths in `vendor/`:
+
+```php
+use voku\AgentRecallCompiler\PackageResources;
+
+// Path to bundled operating-prompts.json catalog
+$catalogPath = PackageResources::consumerOperatingPrompts();
+
+// Path to bundled operating-prompts.metadata.json
+$metadataPath = PackageResources::consumerOperatingPromptsMetadata();
+
+// Root directory for bundled skills (resources/skills/)
+$skillsRoot = PackageResources::skillsRoot();
+```

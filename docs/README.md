@@ -4,6 +4,7 @@ The README explains what `agent-recall-compiler` is and how to start using it. T
 
 ## Start here
 
+- [Concepts](concepts.md) — why Recall exists, how a compile flows, the core contracts, generated artifacts, and what Recall does not own (moved from the top-level README).
 - [Design principles](design-principles.md) — the architectural rules behind prompt compilation, bounded context, provenance, evidence states, review, Learning evidence, and authority boundaries.
 - [CLI reference](cli-reference.md) — detailed compile, target/map, manifest, outcome, review, and prompt commands kept out of the top-level README.
 - [Operating prompt recipes](operating-prompts.md) — L1/L2 prompt levels, `Goal / Context / Constraints / Verification / Done When`, capability evidence, governed input, and `agent-loop` integration.
@@ -27,9 +28,13 @@ Use the existing examples and shipped skills instead of embedding another long R
 
 ## Integration
 
-- [Embedding Recall](embedding.md) — host-facing integration boundary for applications embedding the compiler.
+- [Embedding Recall](embedding.md) — host-facing integration boundary for applications embedding the compiler, plus shipped assets via `PackageResources`.
 - [Public PHP API](public-api.md) — stable compilation types plus typed review-report evidence identity.
 - [Agent-loop review follow-up](agent-loop-review-follow-up-prompt.md) — integration handoff for the review workflow.
+
+## Development
+
+- [Development](development.md) — where to work in this repository and the supported validation commands.
 
 ## Evidence and close-out
 
