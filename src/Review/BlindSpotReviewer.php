@@ -51,8 +51,9 @@ final class BlindSpotReviewer
         }
 
         $text = $this->collectReviewText($taskId, $outputDir);
-        if ($this->matchedMarkers($text, self::VALIDATION_MARKERS) === []) {
-            $findings[] = new BlindSpotFinding('missing_validation_evidence', ReviewSeverity::WARN, 'No validation evidence marker was found near recall artifacts.', ['Searched markers: ' . implode(', ', self::VALIDATION_MARKERS)]);
+        $declaredCommands = $this->declaredValidationCommands($outputDir);
+        if ($this->matchedMarkers($text, self::VALIDATION_MARKERS) === [] && $this->matchedCommands($text, $declaredCommands) === []) {
+            $findings[] = new BlindSpotFinding('missing_validation_evidence', ReviewSeverity::WARN, 'No validation evidence marker was found near recall artifacts.', ['Searched markers: ' . implode(', ', [...self::VALIDATION_MARKERS, ...$declaredCommands])]);
         }
         if ($this->matchedMarkers($text, self::OUTCOME_MARKERS) === []) {
             $findings[] = new BlindSpotFinding('missing_outcome_closeout', ReviewSeverity::WARN, 'No evidence shows recall outcome close-out was prepared or logged.', ['Searched markers: ' . implode(', ', self::OUTCOME_MARKERS)]);
@@ -107,6 +108,64 @@ final class BlindSpotReviewer
         }
 
         return array_values(array_unique($paths));
+    }
+
+    /**
+     * Validation commands the task itself declares, read from the compiled recall.bundle.json `task.validation`.
+     *
+     * They are extra markers for the missing_validation_evidence check, so a task that validates with e.g.
+     * `npm run verify` is judged like a PHP task that names `composer ci`. This is marker parity only, not
+     * execution evidence: validation-plan.md lists every declared command and is part of the review text, so
+     * a declared command is always found there, exactly as a plan naming `composer ci` satisfies the PHP
+     * markers whether or not it ran. A missing, unreadable or malformed bundle yields [] and never throws.
+     *
+     * @return list<string> trimmed, non-blank, in declaration order, without repeats or PHP-marker duplicates
+     */
+    private function declaredValidationCommands(string $outputDir): array
+    {
+        $path = $this->path($this->relative($outputDir) . '/recall.bundle.json');
+        $content = is_file($path) && is_readable($path) ? file_get_contents($path) : false;
+        $bundle = $content === false ? null : json_decode($content, true);
+        // `??` yields null without a notice when the bundle or its task is not an array.
+        $validation = $bundle['task']['validation'] ?? null;
+        if (!is_array($validation)) {
+            return [];
+        }
+
+        $known = array_map(strtolower(...), self::VALIDATION_MARKERS);
+        $commands = [];
+        foreach ($validation as $entry) {
+            if (!is_string($entry)) {
+                continue;
+            }
+            $command = trim($entry);
+            if ($command === '' || in_array(strtolower($command), $known, true)) {
+                continue;
+            }
+            $known[] = strtolower($command);
+            $commands[] = $command;
+        }
+
+        return $commands;
+    }
+
+    /**
+     * Declared commands that occur in the text as a whole command, so `make` does not match inside "makes".
+     *
+     * @param list<string> $commands
+     *
+     * @return list<string>
+     */
+    private function matchedCommands(string $text, array $commands): array
+    {
+        $matches = [];
+        foreach ($commands as $command) {
+            if (preg_match('/(?<![A-Za-z0-9])' . preg_quote($command, '/') . '(?![A-Za-z0-9])/i', $text) === 1) {
+                $matches[] = $command;
+            }
+        }
+
+        return $matches;
     }
 
     private function collectReviewText(string $taskId, string $outputDir): string

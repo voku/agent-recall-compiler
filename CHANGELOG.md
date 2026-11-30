@@ -6,6 +6,10 @@ The format follows Keep a Changelog, and this project uses semantic versioning w
 
 ## [Unreleased]
 
+### Changed
+
+- The blind-spot review's `missing_validation_evidence` check also accepts the task's own declared validation commands (`task.validation` in the compiled `recall.bundle.json`) as markers, next to the PHP markers. A Node/TypeScript task that declares e.g. `npm run verify` no longer gets this WARN on every report. A declared command matches only as the whole trimmed command with non-alphanumeric boundaries, so `make` does not match "makes"; non-string or blank entries and repeats are ignored. When the WARN still fires, "Searched markers:" lists the PHP markers followed by the declared commands. With no bundle, an unreadable or malformed bundle, or no declared commands, the report is byte-identical to 0.29.18. This is marker parity with PHP tasks, not execution evidence: `validation-plan.md` lists every declared command and is part of the scanned text, so a task that declares validation always satisfies the check, just as a plan naming `composer ci` satisfies the PHP markers whether or not it ran (voku/agent-loop#1142).
+
 ## [0.29.18] - 2026-11-30
 
 ### Added
