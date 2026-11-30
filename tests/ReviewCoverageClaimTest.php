@@ -184,14 +184,14 @@ final class ReviewCoverageClaimTest extends TestCase
     public function testListIsBoundedInSize(): void
     {
         $claims = [];
-        for ($index = 0; $index <= ReviewCoverageClaimList::MAX_CLAIMS; ++$index) {
+        for ($index = 0; $index <= ReviewCoverageClaim::MAX_PER_REVIEW; ++$index) {
             $claims[] = ReviewCoverageClaim::forCriterion('tests/FooTest.php', 'criterion ' . $index);
         }
 
-        self::assertCount(ReviewCoverageClaimList::MAX_CLAIMS, ReviewCoverageClaimList::fromList(array_slice($claims, 0, ReviewCoverageClaimList::MAX_CLAIMS))->claims);
+        self::assertCount(ReviewCoverageClaim::MAX_PER_REVIEW, ReviewCoverageClaimList::fromList(array_slice($claims, 0, ReviewCoverageClaim::MAX_PER_REVIEW))->claims);
 
         $this->expectException(InvalidArgumentException::class);
-        $this->expectExceptionMessage('limited to ' . ReviewCoverageClaimList::MAX_CLAIMS);
+        $this->expectExceptionMessage('limited to ' . ReviewCoverageClaim::MAX_PER_REVIEW);
 
         ReviewCoverageClaimList::fromList($claims);
     }

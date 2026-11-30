@@ -13,7 +13,7 @@ use InvalidArgumentException;
  */
 final readonly class ReviewCoverageClaimList
 {
-    public const int MAX_CLAIMS = 256;
+    public const int MAX_CLAIMS = ReviewCoverageClaim::MAX_PER_REVIEW;
 
     /** @param list<ReviewCoverageClaim> $claims */
     private function __construct(public array $claims) {}
