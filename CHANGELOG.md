@@ -6,6 +6,10 @@ The format follows Keep a Changelog, and this project uses semantic versioning w
 
 ## [Unreleased]
 
+### Added
+
+- `ReviewCoverageClaim::MAX_PER_REVIEW` (256) is the public limit on coverage claims for one review. A host that stores claims ahead of a review can check this bound instead of copying the `@internal` `ReviewCoverageClaimList::MAX_CLAIMS`, which now equals it. The limit and the prompts are unchanged (voku/agent-loop#1383).
+
 ## [0.29.17] - 2026-11-29
 
 ### Added

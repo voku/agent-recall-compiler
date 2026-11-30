@@ -18,6 +18,12 @@ final readonly class ReviewCoverageClaim
     public const int MAX_TEST_PATH_BYTES = 512;
     public const int MAX_CRITERION_BYTES = 1024;
 
+    /**
+     * The most claims one review accepts. A host that stores claims ahead of a review checks this bound
+     * itself, so stored claims never exceed what review preparation accepts.
+     */
+    public const int MAX_PER_REVIEW = 256;
+
     public function __construct(
         public string $testPath,
         public string $criterionText,
