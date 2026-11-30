@@ -4,9 +4,11 @@ declare(strict_types=1);
 
 namespace voku\AgentRecallCompiler\Tests;
 
+use PHPUnit\Framework\Attributes\DataProvider;
 use PHPUnit\Framework\TestCase;
 use RecursiveDirectoryIterator;
 use RecursiveIteratorIterator;
+use voku\AgentRecallCompiler\Review\BlindSpotFinding;
 use voku\AgentRecallCompiler\Review\BlindSpotReviewer;
 use voku\AgentRecallCompiler\Review\ReviewCli;
 use voku\AgentRecallCompiler\Review\ReviewPromptBuilder;
@@ -206,6 +208,68 @@ final class ReviewTest extends TestCase
         self::assertContains('missing_review_checkpoint', $findingIds);
     }
 
+    public function testDeclaredValidationCommandSatisfiesValidationMarkers(): void
+    {
+        $this->writeValidationWorkspace('Run npm ci --ignore-scripts, then npm run verify.');
+        $this->write('.agent-recall/current/recall.bundle.json', (string) json_encode(['task' => ['validation' => ['npm ci --ignore-scripts', 'npm run verify']]]));
+
+        self::assertNull($this->validationFinding());
+    }
+
+    public function testDeclaredValidationCommandMatchesOnlyAsWholeCommand(): void
+    {
+        $this->writeValidationWorkspace('This makes the review easier; a remake is not needed.');
+        $this->write('.agent-recall/current/recall.bundle.json', (string) json_encode(['task' => ['validation' => ['make']]]));
+
+        $finding = $this->validationFinding();
+        self::assertNotNull($finding);
+        self::assertSame(['Searched markers: PHPStan, phpstan, PHPUnit, phpunit, composer ci, composer test, tests passed, make'], $finding->evidence);
+    }
+
+    public function testDeclaredValidationCommandsAreTrimmedAndDeduplicatedInTheSearchedMarkers(): void
+    {
+        $this->writeValidationWorkspace('Required validation');
+        $this->write('.agent-recall/current/recall.bundle.json', (string) json_encode(['task' => ['validation' => ['COMPOSER CI', ' npm run verify ', 'npm run verify', 7, '  ', null, 'npm run lint']]]));
+
+        $finding = $this->validationFinding();
+        self::assertNotNull($finding);
+        self::assertSame(['Searched markers: PHPStan, phpstan, PHPUnit, phpunit, composer ci, composer test, tests passed, npm run verify, npm run lint'], $finding->evidence);
+    }
+
+    /**
+     * @return iterable<string, array{0: string|null}>
+     */
+    public static function unusableBundleProvider(): iterable
+    {
+        yield 'missing bundle' => [null];
+        yield 'corrupt bundle' => ['{"task": {"validation": ["npm run verify"'];
+        yield 'bundle is not an object' => ['"npm run verify"'];
+        yield 'task is not an object' => ['{"task": "npm run verify"}'];
+        yield 'validation is not a list' => ['{"task": {"validation": "npm run verify"}}'];
+        yield 'no usable entries' => ['{"task": {"validation": [1, null, "   ", ["npm run verify"]]}}'];
+        yield 'empty validation' => ['{"task": {"validation": []}}'];
+    }
+
+    #[DataProvider('unusableBundleProvider')]
+    public function testUnusableBundleKeepsTheExistingValidationWarning(?string $bundle): void
+    {
+        $this->writeValidationWorkspace('Run npm run verify.');
+        if ($bundle !== null) {
+            $this->write('.agent-recall/current/recall.bundle.json', $bundle);
+        }
+
+        set_error_handler(static function (int $severity, string $message): never {
+            throw new \ErrorException($message, 0, $severity);
+        });
+        try {
+            $finding = $this->validationFinding();
+        } finally {
+            restore_error_handler();
+        }
+        self::assertNotNull($finding);
+        self::assertSame(['Searched markers: PHPStan, phpstan, PHPUnit, phpunit, composer ci, composer test, tests passed'], $finding->evidence);
+    }
+
     public function testPromptFenceExpandsForMarkdownBackticks(): void
     {
         $this->write('.agent-recall/current/meta.json', '{"task_id":"ABC-123","task_files":[]}');
@@ -233,6 +297,25 @@ final class ReviewTest extends TestCase
         }
 
         return ['exit' => $exit, 'output' => $output];
+    }
+
+    private function writeValidationWorkspace(string $validationPlan): void
+    {
+        $this->write('.agent-recall/current/meta.json', '{"task_id":"ABC-123","task_files":[]}');
+        $this->write('.agent-recall/current/validation-plan.md', $validationPlan);
+        $this->write('.agent-recall/current/recall-log.draft.json', '{"guidance_outcomes":[{"outcome":"unknown"}]}');
+    }
+
+    private function validationFinding(): ?BlindSpotFinding
+    {
+        $report = (new BlindSpotReviewer($this->root))->review('ABC-123', '.agent-recall/current');
+        foreach ($report->findings as $finding) {
+            if ($finding->id === 'missing_validation_evidence') {
+                return $finding;
+            }
+        }
+
+        return null;
     }
 
     private function write(string $relative, string $content): void
