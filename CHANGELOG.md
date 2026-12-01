@@ -6,6 +6,8 @@ The format follows Keep a Changelog, and this project uses semantic versioning w
 
 ## [Unreleased]
 
+## [0.29.21] - 2026-12-01
+
 ### Fixed
 
 - Avoid false conflicts between guidance and rejected or retired proposals that target the same Markdown file but match separate task files. Conflicts with overlapping task files or matching tags remain blocked.
