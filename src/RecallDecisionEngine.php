@@ -335,6 +335,9 @@ final class RecallDecisionEngine
             }
             if ($g->target !== null && trim($g->target) !== '') {
                 foreach ($selectedRejections as $rj) {
+                    if (str_ends_with($g->target, '.md') && !$this->hasTagOverlap($g->tags, $task->tags) && !$this->hasTagOverlap($rj->tags, $task->tags) && $this->matchDifferentTaskFiles($g->scope, $rj->scope, $task->files)) {
+                        continue;
+                    }
                     if (
                         $g->patternKey !== null
                         && $rj->patternKey !== null
@@ -367,6 +370,9 @@ final class RecallDecisionEngine
             }
             if ($g->target !== null && trim($g->target) !== '') {
                 foreach ($selectedRetirements as $ret) {
+                    if (str_ends_with($g->target, '.md') && !$this->hasTagOverlap($g->tags, $task->tags) && !$this->hasTagOverlap($ret->tags, $task->tags) && $this->matchDifferentTaskFiles($g->scope, $ret->scope, $task->files)) {
+                        continue;
+                    }
                     if ($ret->supersededBy === $g->id) {
                         continue;
                     }
@@ -540,6 +546,19 @@ final class RecallDecisionEngine
         }
 
         return false;
+    }
+
+    /**
+     * @param list<string> $firstScopes
+     * @param list<string> $secondScopes
+     * @param list<string> $taskFiles
+     */
+    private function matchDifferentTaskFiles(array $firstScopes, array $secondScopes, array $taskFiles): bool
+    {
+        $first = $this->matchingTaskFiles($firstScopes, $taskFiles);
+        $second = $this->matchingTaskFiles($secondScopes, $taskFiles);
+
+        return $first !== [] && $second !== [] && array_intersect($first, $second) === [];
     }
 
     /**
