@@ -845,6 +845,39 @@ final class RecallCompilerTest extends TestCase
         $engine->decide($task, $activeGuidance, [], [], [], $retiredProposals);
     }
 
+    public function testDifferentTaskFilesDoNotMakeSharedGuidanceTargetAConflict(): void
+    {
+        $guidance = [new RecallGuidance('active', 'ADD', 'memory', 'MEMORY.md', ['lib/systems/'], null, 'DTO guidance', 'Reason', 'Boundary', [], 'applied')];
+        $retired = [new RecallRetirement('retired', 'Moved to skill.', ['smarty/templates/'], 'ADD', 'MEMORY.md')];
+        $rejected = [new RecallRejection('rejected', 'Rejected.', ['smarty/templates/'], 'ADD', 'MEMORY.md')];
+        $task = new TaskBrief('TASK-1', 'Change both layers', ['lib/systems/Type.php', 'smarty/templates/type.tpl']);
+
+        $result = (new RecallDecisionEngine())->decide($task, $guidance, $rejected, [], [], $retired);
+
+        self::assertSame(['active'], array_map(static fn (RecallGuidance $g): string => $g->id, $result->selectedGuidance));
+        self::assertCount(1, $result->selectedRejections);
+    }
+
+    public function testSharedMarkdownTargetStillBlocksOnTheSameTaskFile(): void
+    {
+        $guidance = [new RecallGuidance('active', 'ADD', 'memory', 'MEMORY.md', ['src/'], null, 'Guidance', 'Reason', 'Boundary', [], 'applied')];
+        $retired = [new RecallRetirement('retired', 'Retired for cause.', ['src/Auth/'], 'ADD', 'MEMORY.md')];
+        $task = new TaskBrief('TASK-1', 'Change auth', ['src/Auth/User.php']);
+
+        $this->expectExceptionMessage("contradicts retired proposal 'retired'");
+        (new RecallDecisionEngine())->decide($task, $guidance, [], [], [], $retired);
+    }
+
+    public function testSharedTagKeepsConflictEvenWhenTaskFilesDiffer(): void
+    {
+        $guidance = [new RecallGuidance('active', 'ADD', 'memory', 'MEMORY.md', ['src/'], null, 'Guidance', 'Reason', 'Boundary', [], 'applied', ['auth'])];
+        $retired = [new RecallRetirement('retired', 'Retired for cause.', ['templates/'], 'ADD', 'MEMORY.md')];
+        $task = new TaskBrief('TASK-1', 'Change auth', ['src/User.php', 'templates/user.tpl'], tags: ['auth']);
+
+        $this->expectExceptionMessage("contradicts retired proposal 'retired'");
+        (new RecallDecisionEngine())->decide($task, $guidance, [], [], [], $retired);
+    }
+
     public function testDecidesSelectsGuidanceThatSupersedesARetiredProposalOnTheSameTarget(): void
     {
         // Replacing a memory row retires the old proposal with superseded_by pointing at its
