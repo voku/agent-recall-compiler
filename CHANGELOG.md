@@ -6,6 +6,12 @@ The format follows Keep a Changelog, and this project uses semantic versioning w
 
 ## [Unreleased]
 
+## [0.29.20] - 2026-12-01
+
+### Changed
+
+- Accept `voku/agent-map` `^0.26.0`.
+
 ## [0.29.19] - 2026-11-30
 
 ### Changed
