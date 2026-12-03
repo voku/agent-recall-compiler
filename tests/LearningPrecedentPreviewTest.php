@@ -53,6 +53,20 @@ final class LearningPrecedentPreviewTest extends TestCase
         self::assertSame('Title learning-note.gate', $precedents[0]->title);
         self::assertSame('pattern.learning-note.gate', $precedents[0]->patternKey);
         self::assertSame(['src/Workflow/WorkflowCloseReadinessInspector.php'], $precedents[0]->matchingTaskFiles);
+        self::assertSame('Prior root cause for learning-note.gate', $precedents[0]->rootCause);
+    }
+
+    public function testANoteWithoutRootCauseRendersNone(): void
+    {
+        $preview = new LearningPrecedentPreview($this->provider([
+            $this->note('learning-note.gate', ['src/Workflow'], content: ['title' => 'Title', 'guidance' => 'Guidance', 'root_cause' => '  ']),
+        ]));
+
+        $precedents = $preview->forCandidateScope($this->root, 'REL-003', ['src/Workflow/A.php']);
+
+        self::assertCount(1, $precedents);
+        self::assertNull($precedents[0]->rootCause);
+        self::assertSame('Guidance', $precedents[0]->guidance);
     }
 
     public function testPreviewUsesTheBriefingRankNotIdentityOrder(): void
@@ -123,8 +137,11 @@ final class LearningPrecedentPreviewTest extends TestCase
         });
     }
 
-    /** @param list<string> $scope */
-    private function note(string $id, array $scope, string $state = 'current'): LearningNotePrecedentProjection
+    /**
+     * @param list<string> $scope
+     * @param array<string, mixed>|null $content
+     */
+    private function note(string $id, array $scope, string $state = 'current', ?array $content = null): LearningNotePrecedentProjection
     {
         return new LearningNotePrecedentProjection(
             id: $id,
@@ -133,7 +150,7 @@ final class LearningPrecedentPreviewTest extends TestCase
             tags: [],
             sourceFindings: ['finding.' . $id],
             sourceProposals: [],
-            content: ['title' => 'Title ' . $id, 'guidance' => 'Prior guidance for ' . $id],
+            content: $content ?? ['title' => 'Title ' . $id, 'guidance' => 'Prior guidance for ' . $id, 'root_cause' => 'Prior root cause for ' . $id],
             digest: hash('sha256', $id),
             evidenceState: $state,
         );

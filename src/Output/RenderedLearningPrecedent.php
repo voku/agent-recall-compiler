@@ -14,6 +14,11 @@ use InvalidArgumentException;
  * every governed run's briefing, and no agent opened it, because nothing the
  * host returned named it. The guidance is historical precedent, not an
  * instruction, and carries no authority over the task.
+ *
+ * The root cause travels with the guidance because guidance alone was not
+ * enough: given only a note's title and guidance, agents left the wrong design
+ * but did not reach the right one, while the same note with its root cause led
+ * two of three to it (voku/agent-loop dogfood E5c/E5d, 2026-12-03).
  */
 final readonly class RenderedLearningPrecedent
 {
@@ -27,6 +32,7 @@ final readonly class RenderedLearningPrecedent
         public ?string $title,
         public ?string $guidance,
         public array $matchingTaskFiles,
+        public ?string $rootCause = null,
     ) {
         if (trim($noteId) === '') {
             throw new InvalidArgumentException('RenderedLearningPrecedent noteId must be a non-empty string.');
@@ -57,6 +63,7 @@ final readonly class RenderedLearningPrecedent
             self::nonEmpty($payload['title'] ?? null),
             self::nonEmpty($content['guidance'] ?? null),
             array_values(array_filter($files, 'is_string')),
+            self::nonEmpty($content['root_cause'] ?? null),
         );
     }
 
