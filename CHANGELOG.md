@@ -6,6 +6,12 @@ The format follows Keep a Changelog, and this project uses semantic versioning w
 
 ## [Unreleased]
 
+## [0.29.22] - 2026-12-03
+
+### Added
+
+- `RenderedLearningPrecedent::$rootCause`: the precedent note's `root_cause`, read from the bounded content Recall already compiles, or null when the note has none. Hosts that surface precedents can now show why the earlier case went wrong, not only its title and guidance. In voku/agent-loop's dogfood runs (E5c/E5d, 2026-12-03), agents given only the title and guidance reached the correct design 0/3 times; with the full note, including the root cause, 2/3. The new constructor parameter is optional and last, so existing callers are unaffected.
+
 ## [0.29.21] - 2026-12-01
 
 ### Fixed
