@@ -6,6 +6,8 @@ The format follows Keep a Changelog, and this project uses semantic versioning w
 
 ## [Unreleased]
 
+## [0.29.23] - 2026-12-04
+
 ### Changed
 
 - `compile` now ends its report with the `log-outcome --draft <file> --by <actor> --commit <sha>` command that completes `recall-log.draft.json`, with both placeholders explained and `--root` repeated when compile was given one. A direct, ungoverned compile previously named the draft but not the command that turns it into selection evidence, so drafts were left unlogged (voku/agent-recall-compiler#336).
