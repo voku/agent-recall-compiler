@@ -45,6 +45,10 @@ Briefing compiled successfully under: /path/to/project/.agent-loop/recall/DEMO-1
 - facts.json and selection-report.json
 - validation-plan.md
 - recall-log.draft.json
+After implementation and validation, complete the draft and log it:
+  vendor/bin/agent-recall-compiler log-outcome --draft /path/to/project/.agent-loop/recall/DEMO-1/recall-log.draft.json --by <actor> --commit <sha>
+  <actor>: who did the work (agent or human name)
+  <sha>: the commit the outcome describes, or working-tree
 ```
 
 Hand `system.md` and `validation-plan.md` to the coding agent. The briefing opens like this:

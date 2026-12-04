@@ -322,9 +322,33 @@ final class CompileCommand
             if ($feedbackAssessment !== null) {
                 fwrite(\STDOUT, "- feedback-assessment.draft.json (untrusted peer feedback to verify)\n");
             }
+            fwrite(\STDOUT, $this->logOutcomeHandoff(rtrim($outputDir, '/') . '/recall-log.draft.json', $parsed->stringOption('root')));
         }
 
         return 0;
+    }
+
+    /**
+     * The draft is not evidence until log-outcome records it; name the command
+     * that completes it, so a direct compile does not end at an unlogged draft.
+     */
+    private function logOutcomeHandoff(string $draftPath, ?string $explicitRoot): string
+    {
+        $command = 'vendor/bin/agent-recall-compiler log-outcome';
+        if ($explicitRoot !== null && trim($explicitRoot) !== '') {
+            $command .= ' --root ' . $this->shellArgument($explicitRoot);
+        }
+        $command .= ' --draft ' . $this->shellArgument($draftPath) . ' --by <actor> --commit <sha>';
+
+        return "After implementation and validation, complete the draft and log it:\n"
+            . '  ' . $command . "\n"
+            . "  <actor>: who did the work (agent or human name)\n"
+            . "  <sha>: the commit the outcome describes, or working-tree\n";
+    }
+
+    private function shellArgument(string $value): string
+    {
+        return preg_match('~\A[A-Za-z0-9_./:@%+=,-]+\z~', $value) === 1 ? $value : escapeshellarg($value);
     }
 
     /** @param list<array<string, mixed>> $facts */

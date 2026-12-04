@@ -6,6 +6,12 @@ The format follows Keep a Changelog, and this project uses semantic versioning w
 
 ## [Unreleased]
 
+### Changed
+
+- `compile` now ends its report with the `log-outcome --draft <file> --by <actor> --commit <sha>` command that completes `recall-log.draft.json`, with both placeholders explained and `--root` repeated when compile was given one. A direct, ungoverned compile previously named the draft but not the command that turns it into selection evidence, so drafts were left unlogged (voku/agent-recall-compiler#336).
+- The outcome draft's `comment` lists the allowed outcome values and the rules `log-outcome` rejects on (a comment for `helpful`, `irrelevant`, `harmful` and `unknown`; `applied=true` for `helpful` and `harmful`; attribution for `helpful`) instead of pointing to `docs/guidance-events.md`. The list is generated from `OutcomeValue`, which `OutcomeLogger` now uses to enforce the same rules, and a test pins it to the logger's actual rejections.
+- A draft with a `compilation_id` no longer pre-fills the legacy outcome-record fields (`id`, `session`, `guidance_used`, `constraints_used`, `applied_proposals`, `selected`, `applied`, `helpful`, `irrelevant`, `harmful`, `result`). `log-outcome` takes the event path for such drafts and never read them, so their presence only suggested they mattered. Drafts built without a `compilation_id` keep them.
+
 ## [0.29.22] - 2026-12-03
 
 ### Added

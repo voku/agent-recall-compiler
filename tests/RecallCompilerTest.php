@@ -12,6 +12,7 @@ use voku\AgentRecallCompiler\RecallRepository;
 use voku\AgentRecallCompiler\RecallDecisionEngine;
 use voku\AgentRecallCompiler\RecallPromptBuilder;
 use voku\AgentRecallCompiler\OutcomeLogger;
+use voku\AgentRecallCompiler\OutcomeValue;
 use voku\AgentRecallCompiler\RecallGuidance;
 use voku\AgentRecallCompiler\ExclusionReason;
 use voku\AgentRecallCompiler\RecallRejection;
@@ -1241,20 +1242,52 @@ final class RecallCompilerTest extends TestCase
         self::assertSame('1.0', $draft['schema_version']);
         self::assertSame('compilation.dogfood-empty-guidance.2026-06-18.001', $draft['compilation_id']);
         self::assertSame('dogfood-empty-guidance', $draft['task_id']);
-        self::assertSame([], $draft['guidance_used']);
-        self::assertSame([], $draft['constraints_used']);
-        self::assertSame([], $draft['applied_proposals']);
-        self::assertSame([], $draft['selected']);
         self::assertSame([], $draft['evaluated_guidance']);
         self::assertSame([], $draft['guidance_outcomes']);
-        self::assertSame([], $draft['applied']);
-        self::assertSame([], $draft['helpful']);
-        self::assertSame([], $draft['irrelevant']);
-        self::assertSame([], $draft['harmful']);
-        self::assertSame('successful', $draft['result']);
+        // The event path never reads the legacy outcome-record fields.
+        foreach (['id', 'session', 'guidance_used', 'constraints_used', 'applied_proposals', 'selected', 'applied', 'helpful', 'irrelevant', 'harmful', 'result'] as $legacyField) {
+            self::assertArrayNotHasKey($legacyField, $draft);
+        }
 
+        // The comment lists the allowed outcome values; no field may use one.
+        unset($draft['comment']);
         self::assertStringNotContainsString('none', json_encode($draft, JSON_THROW_ON_ERROR));
         self::assertStringNotContainsString('not_used', json_encode($draft, JSON_THROW_ON_ERROR));
+    }
+
+    public function testCompilePrintsTheLogOutcomeCommandThatCompletesTheDraft(): void
+    {
+        $outputDir = $this->root . '/handoff out';
+        $process = proc_open(
+            [
+                PHP_BINARY,
+                dirname(__DIR__) . '/bin/agent-recall-compiler',
+                'compile',
+                '--root',
+                $this->root,
+                '--task-brief',
+                $this->emptyGuidanceFixtureRoot() . '/task-brief.json',
+                '--output-dir',
+                $outputDir,
+            ],
+            [1 => ['pipe', 'w'], 2 => ['pipe', 'w']],
+            $pipes,
+        );
+        self::assertIsResource($process);
+        $stdout = (string)stream_get_contents($pipes[1]);
+        fclose($pipes[1]);
+        fclose($pipes[2]);
+        self::assertSame(0, proc_close($process));
+
+        self::assertStringContainsString(
+            "- recall-log.draft.json\n"
+            . "After implementation and validation, complete the draft and log it:\n"
+            . '  vendor/bin/agent-recall-compiler log-outcome --root ' . $this->root
+            . ' --draft ' . escapeshellarg($outputDir . '/recall-log.draft.json') . " --by <actor> --commit <sha>\n"
+            . "  <actor>: who did the work (agent or human name)\n"
+            . "  <sha>: the commit the outcome describes, or working-tree\n",
+            $stdout,
+        );
     }
 
     public function testLogOutcomeDoesNotCreateGuidanceEventsForEmptySelection(): void
@@ -1400,7 +1433,7 @@ final class RecallCompilerTest extends TestCase
         $this->writeProposal('proposal.2026-06-18.001', 'skill', ['src/Auth']);
         $draftPath = $this->buildEventDraft('compilation.PROJECT-123.2026-06-18.021');
         $draft = json_decode((string)file_get_contents($draftPath), true);
-        self::assertStringContainsString('A helpful row also needs attribution', $draft['comment']);
+        self::assertStringContainsString('and without attribution when outcome is helpful', $draft['comment']);
         $draft['guidance_outcomes'][0]['applied'] = true;
         $draft['guidance_outcomes'][0]['outcome'] = 'helpful';
         $draft['guidance_outcomes'][0]['comment'] = 'Matched what I did.';
@@ -1413,6 +1446,55 @@ final class RecallCompilerTest extends TestCase
             self::assertStringContainsString("guidance outcome 'proposal.2026-06-18.001' is helpful but has no attribution", $e->getMessage());
         }
         self::assertFileDoesNotExist($this->root . '/history/outcomes.jsonl');
+    }
+
+    public function testDraftListsTheOutcomeValuesAndRulesTheLoggerEnforces(): void
+    {
+        $this->writeProposal('proposal.2026-06-18.001', 'skill', ['src/Auth']);
+        $comment = json_decode((string)file_get_contents($this->buildEventDraft('compilation.PROJECT-123.2026-06-18.030', false)), true)['comment'];
+        $listed = static function (string $prefix) use ($comment): array {
+            if (preg_match('~' . preg_quote($prefix, '~') . '([a-z_, ]+)~', $comment, $match) !== 1) {
+                self::fail('draft comment does not list: ' . $prefix);
+            }
+
+            return explode(', ', trim($match[1]));
+        };
+
+        self::assertSame(array_column(OutcomeValue::cases(), 'value'), $listed('Allowed outcome values: '));
+
+        // Pin each listed rule to what log-outcome actually rejects, not to a copy.
+        $rules = [
+            'without a non-empty comment when outcome is ' => ['comment' => null, 'applied' => true, 'attribution' => ['seen_before_decision' => true, 'also_prescribed_by' => []]],
+            'with applied=false when outcome is ' => ['comment' => 'Evidence.', 'applied' => false, 'attribution' => ['seen_before_decision' => true, 'also_prescribed_by' => []]],
+            'without attribution when outcome is ' => ['comment' => 'Evidence.', 'applied' => true, 'attribution' => null],
+        ];
+        foreach ($rules as $prefix => $row) {
+            $rejected = [];
+            foreach (OutcomeValue::cases() as $index => $outcome) {
+                $root = $this->root;
+                $this->root = $root . '/rule-' . md5($prefix) . '-' . $index;
+                mkdir($this->root . '/proposals/approved', 0777, true);
+                mkdir($this->root . '/history', 0777, true);
+                $this->writeProposal('proposal.2026-06-18.001', 'skill', ['src/Auth']);
+                $draftPath = $this->buildEventDraft('compilation.PROJECT-123.2026-06-18.031', false);
+                $draft = json_decode((string)file_get_contents($draftPath), true);
+                $draft['guidance_outcomes'][] = [
+                    'guidance_id' => 'proposal.2026-06-18.001',
+                    'guidance_type' => $draft['evaluated_guidance'][0]['guidance_type'],
+                    'selected' => true,
+                    'outcome' => $outcome->value,
+                ] + array_filter($row, static fn(mixed $value): bool => $value !== null);
+                file_put_contents($draftPath, json_encode($draft, JSON_THROW_ON_ERROR));
+                try {
+                    (new OutcomeLogger())->log($this->root, $draftPath, 'lars', 'commit_1');
+                } catch (\RuntimeException) {
+                    $rejected[] = $outcome->value;
+                } finally {
+                    $this->root = $root;
+                }
+            }
+            self::assertSame($rejected, $listed($prefix), $prefix);
+        }
     }
 
     public function testWrittenAttributionIsTheShapeLearningOwnsAndAudits(): void
