@@ -426,22 +426,22 @@ final class OutcomeLogger
             // The same coherence rules operating-prompt outcomes already carry.
             // They were never applied to guidance outcomes, so a judgement that
             // contradicts itself was recorded as usable evidence.
-            if (in_array($outcome, [OutcomeValue::HELPFUL, OutcomeValue::IRRELEVANT, OutcomeValue::HARMFUL], true) && !$justified) {
-                throw new RuntimeException(sprintf("guidance outcome '%s' requires a comment justifying %s", $guidanceId, $outcome->value));
+            // The rules live on OutcomeValue so the compiled draft can list
+            // exactly what is enforced here.
+            if ($outcome->requiresGuidanceComment() && !$justified) {
+                // Stricter than the operating-prompt sibling for `unknown`:
+                // an added row is a claim, and `unknown` with no comment claims
+                // nothing. Earlier drafts pre-filled exactly that row and eight such
+                // records were logged as if judged. Say why, or drop the row.
+                throw new RuntimeException($outcome === OutcomeValue::UNKNOWN
+                    ? sprintf(
+                        "guidance outcome '%s' has no judgement: say why it cannot be judged, or remove the row (unjudged selections are neutral)",
+                        $guidanceId,
+                    )
+                    : sprintf("guidance outcome '%s' requires a comment justifying %s", $guidanceId, $outcome->value));
             }
-            if (in_array($outcome, [OutcomeValue::HELPFUL, OutcomeValue::HARMFUL], true) && !$applied) {
+            if ($outcome->requiresApplied() && !$applied) {
                 throw new RuntimeException(sprintf("guidance outcome '%s' cannot be %s when applied=false", $guidanceId, $outcome->value));
-            }
-
-            // Stricter than the operating-prompt sibling, and only for `unknown`:
-            // an added row is a claim, and `unknown` with no comment claims
-            // nothing. Earlier drafts pre-filled exactly that row and eight such
-            // records were logged as if judged. Say why, or drop the row.
-            if ($outcome === OutcomeValue::UNKNOWN && !$justified) {
-                throw new RuntimeException(sprintf(
-                    "guidance outcome '%s' has no judgement: say why it cannot be judged, or remove the row (unjudged selections are neutral)",
-                    $guidanceId,
-                ));
             }
 
             $attribution = $this->parseAttribution($item['attribution'] ?? null, $guidanceId);
@@ -450,10 +450,11 @@ final class OutcomeLogger
             // (guidance read only after the credited fix, and decisions a
             // loaded skill/Constraint already prescribed). Require the two
             // decision-time facts while the session still knows them.
-            if ($outcome === OutcomeValue::HELPFUL && !$attribution instanceof GuidanceOutcomeAttribution) {
+            if ($outcome->requiresAttribution() && !$attribution instanceof GuidanceOutcomeAttribution) {
                 throw new RuntimeException(sprintf(
-                    "guidance outcome '%s' is helpful but has no attribution: record seen_before_decision and also_prescribed_by (task_prompt, contract, skill, template, constraint, repository_docs; [] if nothing else did)",
+                    "guidance outcome '%s' is %s but has no attribution: record seen_before_decision and also_prescribed_by (task_prompt, contract, skill, template, constraint, repository_docs; [] if nothing else did)",
                     $guidanceId,
+                    $outcome->value,
                 ));
             }
 

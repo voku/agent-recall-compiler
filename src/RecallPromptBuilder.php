@@ -607,30 +607,61 @@ final class RecallPromptBuilder
         
         $data = [
             'schema_version' => '1.0',
-            'id' => 'outcome.' . (new DateTimeImmutable('now'))->format('Y-m-d') . '.000',
             'compilation_id' => $compilationId,
             'task_id' => $task->id,
             'task_files' => $task->files,
             'task_targets' => $task->targets,
-            'session' => 'sess_placeholder',
             'created_at' => (new DateTimeImmutable('now'))->format(DateTimeInterface::ATOM),
-            'guidance_used' => $selectedIds,
-            'constraints_used' => $selectedConstraintIds,
-            'applied_proposals' => array_values(array_unique([...$selectedIds, ...$sourceProposalIds])),
-            'selected' => array_values(array_unique([...$selectedIds, ...$selectedConstraintIds])),
             'evaluated_guidance' => array_map(static fn(EvaluatedGuidance $g) => $g->toArray(), $result->evaluatedGuidance),
             // Sparse by design: add a row only for guidance you have something to
             // say about. Every selected item is still recorded as a selection.
             'guidance_outcomes' => [],
-            'applied' => [],
-            'helpful' => [],
-            'irrelevant' => [],
-            'harmful' => [],
-            'result' => 'successful',
-            'comment' => 'Optional: add a guidance_outcomes row only for selected guidance (see evaluated_guidance) that actually changed, confirmed, or misled your work: {"guidance_id", "guidance_type", "selected": true, "applied", "outcome", "comment"} (outcome values: docs/guidance-events.md). A helpful row also needs attribution: {"seen_before_decision": did you read it before the decision it helped, "also_prescribed_by": the other sources that already prescribed that decision (task_prompt, contract, skill, template, constraint, repository_docs), or [] if nothing else did}. Leave the list empty when nothing notable happened; unjudged selections are neutral.',
+            'comment' => $this->guidanceOutcomeInstructions(),
         ];
+        if ($compilationId === null) {
+            // Legacy outcome-record fields. With a compilation_id the logger takes
+            // the event path, which never reads them, so they are not pre-filled
+            // there: their presence suggested they mattered.
+            $data += [
+                'id' => 'outcome.' . (new DateTimeImmutable('now'))->format('Y-m-d') . '.000',
+                'session' => 'sess_placeholder',
+                'guidance_used' => $selectedIds,
+                'constraints_used' => $selectedConstraintIds,
+                'applied_proposals' => array_values(array_unique([...$selectedIds, ...$sourceProposalIds])),
+                'selected' => array_values(array_unique([...$selectedIds, ...$selectedConstraintIds])),
+                'applied' => [],
+                'helpful' => [],
+                'irrelevant' => [],
+                'harmful' => [],
+                'result' => 'successful',
+            ];
+        }
 
         return json_encode($data, JSON_PRETTY_PRINT | JSON_UNESCAPED_SLASHES | JSON_UNESCAPED_UNICODE | JSON_THROW_ON_ERROR);
+    }
+
+    /**
+     * Outcome values and rejection rules come from OutcomeValue, which
+     * OutcomeLogger enforces, so the draft cannot drift from the logger.
+     */
+    private function guidanceOutcomeInstructions(): string
+    {
+        $values = static fn(callable $rule): string => implode(', ', array_map(
+            static fn(OutcomeValue $outcome): string => $outcome->value,
+            array_values(array_filter(OutcomeValue::cases(), $rule)),
+        ));
+        $sources = implode(', ', array_map(
+            static fn(GuidanceOutcomeAttributionSource $source): string => $source->value,
+            GuidanceOutcomeAttributionSource::cases(),
+        ));
+
+        return 'Optional: add a guidance_outcomes row only for selected guidance (see evaluated_guidance) that actually changed, confirmed, or misled your work: {"guidance_id", "guidance_type", "selected": true, "applied", "outcome", "comment"}. '
+            . 'Allowed outcome values: ' . $values(static fn(): bool => true) . '. '
+            . 'log-outcome rejects a row without a non-empty comment when outcome is ' . $values(static fn(OutcomeValue $o): bool => $o->requiresGuidanceComment()) . ' (for unknown, say why it cannot be judged or remove the row); '
+            . 'with applied=false when outcome is ' . $values(static fn(OutcomeValue $o): bool => $o->requiresApplied()) . '; '
+            . 'and without attribution when outcome is ' . $values(static fn(OutcomeValue $o): bool => $o->requiresAttribution()) . '. '
+            . 'Attribution is {"seen_before_decision": did you read it before the decision it helped, "also_prescribed_by": the other sources that already prescribed that decision (' . $sources . '), or [] if nothing else did}. '
+            . 'Leave the list empty when nothing notable happened; unjudged selections are neutral.';
     }
 
     /**
