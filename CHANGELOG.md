@@ -6,6 +6,8 @@ The format follows Keep a Changelog, and this project uses semantic versioning w
 
 ## [Unreleased]
 
+## [0.29.24] - 2026-12-09
+
 ### Added
 
 - The L2 recipe `developer-interview` (purpose `start`, required integer argument `maximum_questions >= 1`, aliases `developer interview`, `business rules interview`, `Entwickler-Interview`). It builds a project-specific prompt that surfaces the business rules a task depends on before a human approves its scope:
