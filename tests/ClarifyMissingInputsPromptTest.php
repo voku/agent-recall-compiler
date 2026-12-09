@@ -46,6 +46,24 @@ final class ClarifyMissingInputsPromptTest extends TestCase
         self::assertStringContainsString('do not implement or approve anything', $template);
     }
 
+    public function testRecipeSearchesRuleDocumentsAndGivesTheHumanATurnToAskBack(): void
+    {
+        $preview = OperatingPromptCatalog::bundled()->preview(new OperatingPromptRequest('clarify-missing-inputs', ['maximum_questions' => 4]));
+        $prompt = $preview->content;
+
+        self::assertIsString($prompt);
+        self::assertStringContainsString('Ask at most 4 questions', $prompt);
+        // Business rules often live only in project documents or in people's heads, not in the code.
+        self::assertStringContainsString("Treat the project's rule documents in recall context, such as MEMORY.md, AGENTS.md and ADRs", $prompt);
+        self::assertStringContainsString('is a HUMAN_DECISION_REQUIRED gap, never something to infer from the code', $prompt);
+        // Both sides may ask: the human's questions are answered from evidence and decide nothing.
+        self::assertStringContainsString('The clarification runs both ways', $prompt);
+        self::assertStringContainsString('or say UNKNOWN when no evidence settles it', $prompt);
+        self::assertStringContainsString('Their questions do not count against the question limit', $prompt);
+        self::assertStringContainsString('neither their questions nor your answers decide anything or add scope', $prompt);
+        self::assertContains('developer interview', OperatingPromptCatalog::bundled()->recipe('clarify-missing-inputs')->aliases);
+    }
+
     public function testCatalogRequiresAPositiveQuestionLimit(): void
     {
         $catalog = OperatingPromptCatalog::bundled();

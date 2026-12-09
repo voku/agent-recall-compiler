@@ -53,7 +53,7 @@
     {
       "id": "clarify-missing-inputs",
       "title": "Clarify missing inputs",
-      "description": "Turn evidence gaps into a bounded, ordered list of questions and commands needed before work can proceed.",
+      "description": "Turn evidence gaps into a bounded, ordered list of questions and commands needed before work can proceed, then give the human a turn to ask back.",
       "purpose": "start",
       "arguments": [
         {
@@ -72,11 +72,14 @@
         "clarify missing inputs",
         "information gap",
         "prerequisite questions",
-        "fehlende Eingaben"
+        "fehlende Eingaben",
+        "developer interview",
+        "business rules interview"
       ],
       "intents": [
         "identify missing task information before any implementation",
-        "ask questions before starting unclear task"
+        "ask questions before starting unclear task",
+        "interview the developer about business rules the code does not state"
       ]
     },
     {

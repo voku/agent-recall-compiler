@@ -6,6 +6,12 @@ The format follows Keep a Changelog, and this project uses semantic versioning w
 
 ## [Unreleased]
 
+### Changed
+
+- The L2 recipe `clarify-missing-inputs` now treats the project's rule documents in recall context (MEMORY.md, AGENTS.md, ADRs) and any interview evidence supplied with the task as sources of business rules. A business rule the task depends on that neither the code nor those documents state is a `HUMAN_DECISION_REQUIRED` gap, never something to infer from the code.
+- The clarification runs both ways: after its questions, the generated prompt gives the human a turn to ask back. The agent answers each of those questions only from evidence with concrete anchors, or says `UNKNOWN`. The human's questions do not count against `maximum_questions`, and neither side's questions or answers decide anything or add scope. This serves voku/agent-loop's developer interview round (voku/agent-loop#1647), where the human's questions to the agent and its evidence-backed responses are recorded with the Contract.
+- The recipe metadata adds the aliases `developer interview` and `business rules interview` and a matching intent. Its argument (`maximum_questions`) is unchanged, so existing selections stay valid; the template digest changes.
+
 ## [0.29.23] - 2026-12-04
 
 ### Changed
