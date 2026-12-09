@@ -6,6 +6,22 @@ The format follows Keep a Changelog, and this project uses semantic versioning w
 
 ## [Unreleased]
 
+### Added
+
+- The L2 recipe `developer-interview` (purpose `start`, required integer argument `maximum_questions >= 1`, aliases `developer interview`, `business rules interview`, `Entwickler-Interview`). It builds a project-specific prompt that surfaces the business rules a task depends on before a human approves its scope:
+  - It reads all accepted evidence: the task, the project's rule documents in recall context (MEMORY.md, AGENTS.md, ADRs), any supplied interview evidence including answers a named human already recorded, and the code in scope.
+  - It classifies each rule as VERIFIED (stated by the task, a rule document or a recorded human answer, with anchors), MISSING (no accepted source states it), SKIPPED (a source was named but not read, which is never evidence of absence) or CONTRADICTED.
+  - A recorded human answer is an authoritative decision and is never asked again. Code behavior alone never makes a rule VERIFIED.
+  - It asks one batch of at most `maximum_questions` questions about MISSING and CONTRADICTED rules and open edge cases. Each question records why the evidence leaves it open and the evidence it rests on.
+  - The developer always gets a turn to ask back, answered only from evidence or as `UNKNOWN`. The agent never answers, waives or approves for the developer.
+  - When the evidence settles every rule, it asks no filler questions: it reports the VERIFIED rules and leaves the decision to skip the interview to the developer.
+
+  It differs from `clarify-missing-inputs`: it covers only business rules, asks in one recordable batch rather than one question at a time, and always runs both ways. It serves voku/agent-loop's developer interview round (voku/agent-loop#1647).
+
+### Changed
+
+- `clarify-missing-inputs` judges business rules against all accepted evidence: the task, the rule documents in recall context and any supplied interview evidence, including recorded human answers. A recorded human answer settles its rule. Code behavior alone never makes a rule VERIFIED. A rule no accepted source states is a `HUMAN_DECISION_REQUIRED` gap; a source named but not read is `UNKNOWN`, never evidence of absence; disagreeing sources are `CONTRADICTED`. When a human takes part, the clarification runs both ways: after its questions, the human gets a turn to ask back, answered only from evidence with concrete anchors or as `UNKNOWN`, outside `maximum_questions`, and neither side's questions or answers decide anything or add scope. Its argument is unchanged, so existing selections stay valid; its template digest changes.
+
 ## [0.29.23] - 2026-12-04
 
 ### Changed

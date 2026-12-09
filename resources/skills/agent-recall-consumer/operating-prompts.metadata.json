@@ -53,7 +53,7 @@
     {
       "id": "clarify-missing-inputs",
       "title": "Clarify missing inputs",
-      "description": "Turn evidence gaps into a bounded, ordered list of questions and commands needed before work can proceed.",
+      "description": "Turn evidence gaps into a bounded, ordered list of questions and commands needed before work can proceed; a human taking part gets a turn to ask back.",
       "purpose": "start",
       "arguments": [
         {
@@ -166,6 +166,34 @@
         "simplify checkpoint state store recovery implementation by deleting redundant replay code",
         "Vereinfache den Code durch Löschen statt neue Abstraktionen",
         "prefer safe deletion before extension"
+      ]
+    },
+    {
+      "id": "developer-interview",
+      "title": "Developer interview",
+      "description": "Ask the developer, in one batch, about the business rules a task depends on that neither the code nor the project's documents state, then answer their questions back from evidence.",
+      "purpose": "start",
+      "arguments": [
+        {
+          "name": "maximum_questions",
+          "type": "integer",
+          "required": true,
+          "description": "Maximum number of interview questions to ask in the batch.",
+          "minimum": 1,
+          "examples": [
+            3,
+            5
+          ]
+        }
+      ],
+      "aliases": [
+        "developer interview",
+        "business rules interview",
+        "Entwickler-Interview"
+      ],
+      "intents": [
+        "interview the developer about business rules the code does not state",
+        "ask the developer before approving a task's scope"
       ]
     },
     {
