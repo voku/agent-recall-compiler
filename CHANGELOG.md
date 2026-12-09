@@ -6,11 +6,13 @@ The format follows Keep a Changelog, and this project uses semantic versioning w
 
 ## [Unreleased]
 
+### Added
+
+- The L2 recipe `developer-interview` (purpose `start`, required integer argument `maximum_questions >= 1`, aliases `developer interview`, `business rules interview`, `Entwickler-Interview`). It builds a project-specific prompt that surfaces the business rules a task depends on before a human approves its scope. It reads the task, the project's rule documents in recall context (MEMORY.md, AGENTS.md, ADRs), any supplied interview evidence and the code in scope. It lists the rules already VERIFIED with anchors. Then it asks one batch of at most `maximum_questions` questions about rules that neither the code nor those documents state, rules where documents, code and goal contradict each other, and edge cases whose business outcome is open. Each question records why the evidence leaves it open and the evidence references it rests on. The developer then always gets a turn to ask back, answered only from evidence or as `UNKNOWN`. The agent never answers, waives or approves for the developer, never infers a rule from how the code happens to behave, and stops after the interview. It differs from `clarify-missing-inputs`: it covers only business rules, asks in one recordable batch rather than one question at a time, and always runs both ways. It serves voku/agent-loop's developer interview round (voku/agent-loop#1647).
+
 ### Changed
 
-- The L2 recipe `clarify-missing-inputs` now treats the project's rule documents in recall context (MEMORY.md, AGENTS.md, ADRs) and any interview evidence supplied with the task as sources of business rules. A business rule the task depends on that neither the code nor those documents state is a `HUMAN_DECISION_REQUIRED` gap, never something to infer from the code.
-- The clarification runs both ways: after its questions, the generated prompt gives the human a turn to ask back. The agent answers each of those questions only from evidence with concrete anchors, or says `UNKNOWN`. The human's questions do not count against `maximum_questions`, and neither side's questions or answers decide anything or add scope. This serves voku/agent-loop's developer interview round (voku/agent-loop#1647), where the human's questions to the agent and its evidence-backed responses are recorded with the Contract.
-- The recipe metadata adds the aliases `developer interview` and `business rules interview` and a matching intent. Its argument (`maximum_questions`) is unchanged, so existing selections stay valid; the template digest changes.
+- `clarify-missing-inputs` now treats the project's rule documents in recall context (MEMORY.md, AGENTS.md, ADRs) and any interview evidence supplied with the task as sources of business rules. A business rule the task depends on that neither the code nor those documents state is a `HUMAN_DECISION_REQUIRED` gap, never something to infer from the code. When a human takes part, the clarification runs both ways: after its questions, the human gets a turn to ask back, answered only from evidence with concrete anchors or as `UNKNOWN`, outside `maximum_questions`, and neither side's questions or answers decide anything or add scope. Its argument is unchanged, so existing selections stay valid; its template digest changes.
 
 ## [0.29.23] - 2026-12-04
 

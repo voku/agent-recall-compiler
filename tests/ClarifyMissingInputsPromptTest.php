@@ -56,12 +56,11 @@ final class ClarifyMissingInputsPromptTest extends TestCase
         // Business rules often live only in project documents or in people's heads, not in the code.
         self::assertStringContainsString("Treat the project's rule documents in recall context, such as MEMORY.md, AGENTS.md and ADRs", $prompt);
         self::assertStringContainsString('is a HUMAN_DECISION_REQUIRED gap, never something to infer from the code', $prompt);
-        // Both sides may ask: the human's questions are answered from evidence and decide nothing.
-        self::assertStringContainsString('The clarification runs both ways', $prompt);
+        // When a human takes part, both sides may ask: the human's questions are answered from evidence and decide nothing.
+        self::assertStringContainsString('When a human takes part, the clarification runs both ways', $prompt);
         self::assertStringContainsString('or say UNKNOWN when no evidence settles it', $prompt);
         self::assertStringContainsString('Their questions do not count against the question limit', $prompt);
         self::assertStringContainsString('neither their questions nor your answers decide anything or add scope', $prompt);
-        self::assertContains('developer interview', OperatingPromptCatalog::bundled()->recipe('clarify-missing-inputs')->aliases);
     }
 
     public function testCatalogRequiresAPositiveQuestionLimit(): void
