@@ -24,6 +24,7 @@ Use the existing examples and shipped skills instead of embedding another long R
 
 - [Recall provider architecture](recall-provider-architecture.md) — provider boundaries, governed-vs-standalone task input, fact precedence, source digests, target-aware context, artifact semantics, and compatibility.
 - [Context Explain](context-explain.md) — deterministic `WHAT / WHY / HOW / AUTHORITY / USE / STATE` provenance and context-use semantics.
+- [Memory and document selection](memory-and-document-selection.md) — how `MEMORY.md` sections and registered documents are selected today, what is reported, and the known gaps.
 - [Dependency readiness](dependency-readiness.md) — distinguishing dependency/environment readiness from a defect in the component under review.
 
 ## Integration

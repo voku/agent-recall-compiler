@@ -6,6 +6,14 @@ The format follows Keep a Changelog, and this project uses semantic versioning w
 
 ## [Unreleased]
 
+### Fixed
+
+- A briefing whose `MEMORY.md` was pruned to task-relevant sections now says so (#346). Under `## Repository Global Memory`, an excerpt note names the SHA-256 of the whole file and states that an omitted section is not evidence that no rule exists. Before, the excerpt read like the whole file. A memory delivered whole is rendered as before.
+
+### Documentation
+
+- `docs/memory-and-document-selection.md` records how `MEMORY.md` sections and registered documents are selected today, which declarations can express mandatory applicability, and seven known gaps left for a deliberate decision (#346). `tests/MemoryAndDocumentSelectionCharacterizationTest.php` pins that behavior.
+
 ## [0.29.24] - 2026-12-09
 
 ### Added

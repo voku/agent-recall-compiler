@@ -77,6 +77,13 @@ final class RecallPromptBuilder
 
         if (trim($memory) !== '') {
             $md[] = "## Repository Global Memory (`MEMORY.md`)";
+            $prunedMemorySha256 = $this->prunedMemorySha256($facts);
+            if ($prunedMemorySha256 !== null) {
+                // Without this note a task-scoped excerpt reads as the whole file, and an omitted section as no rule.
+                $md[] = '- **Excerpt**: only sections whose heading matched the task or a required-section keyword are shown; '
+                    . 'an omitted section is not evidence that no rule exists. Full source SHA-256: ' . $prunedMemorySha256 . '.';
+                $md[] = '';
+            }
             $md[] = trim($memory);
             $md[] = "";
         }
@@ -734,5 +741,22 @@ final class RecallPromptBuilder
         }
 
         return array_keys($commands);
+    }
+
+    /**
+     * The SHA-256 of the whole MEMORY.md when the memory fact carries a task-scoped excerpt, else null.
+     *
+     * @param list<array<string, mixed>> $facts
+     */
+    private function prunedMemorySha256(array $facts): ?string
+    {
+        foreach ($facts as $fact) {
+            $payload = is_array($fact['payload'] ?? null) ? $fact['payload'] : [];
+            if (($fact['type'] ?? null) === 'memory' && ($payload['is_pruned'] ?? false) === true) {
+                return is_string($payload['full_source_sha256'] ?? null) ? $payload['full_source_sha256'] : 'unknown';
+            }
+        }
+
+        return null;
     }
 }
