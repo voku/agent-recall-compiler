@@ -6,6 +6,8 @@ The format follows Keep a Changelog, and this project uses semantic versioning w
 
 ## [Unreleased]
 
+## [0.29.28] - 2026-12-11
+
 ### Added
 
 - An embedding host can pass a `ReviewCheckpoint`, an independent review it recorded as its own workflow state, to `ReviewAuditPreparer::prepare(reviewCheckpoint: ...)`, `BlindSpotReviewer::review()` or `ReviewCli::withReviewCheckpoint()` (#353). The blind-spot audit then reports an INFO `review_checkpoint_supplied` finding that names the source, instead of the `missing_review_checkpoint` warning, which a governed `agent-loop` Run triggered on every task because its review is not session prose. Without a checkpoint, the session-marker check is unchanged.
