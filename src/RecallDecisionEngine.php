@@ -341,7 +341,7 @@ final class RecallDecisionEngine
             }
             if ($g->target !== null && trim($g->target) !== '') {
                 foreach ($selectedRejections as $rj) {
-                    if (str_ends_with($g->target, '.md') && !$this->hasTagOverlap($g->tags, $task->tags) && !$this->hasTagOverlap($rj->tags, $task->tags) && $this->matchDifferentTaskFiles($g->scope, $rj->scope, $task->files)) {
+                    if ($this->isDocumentTarget($g) && !$this->hasTagOverlap($g->tags, $task->tags) && !$this->hasTagOverlap($rj->tags, $task->tags) && $this->matchDifferentTaskFiles($g->scope, $rj->scope, $task->files)) {
                         continue;
                     }
                     if (
@@ -376,7 +376,7 @@ final class RecallDecisionEngine
             }
             if ($g->target !== null && trim($g->target) !== '') {
                 foreach ($selectedRetirements as $ret) {
-                    if (str_ends_with($g->target, '.md') && !$this->hasTagOverlap($g->tags, $task->tags) && !$this->hasTagOverlap($ret->tags, $task->tags) && $this->matchDifferentTaskFiles($g->scope, $ret->scope, $task->files)) {
+                    if ($this->isDocumentTarget($g) && !$this->hasTagOverlap($g->tags, $task->tags) && !$this->hasTagOverlap($ret->tags, $task->tags) && $this->matchDifferentTaskFiles($g->scope, $ret->scope, $task->files)) {
                         continue;
                     }
                     if ($ret->supersededBy === $g->id) {
@@ -552,6 +552,16 @@ final class RecallDecisionEngine
         }
 
         return false;
+    }
+
+    /**
+     * A Markdown file or a named skill (one SKILL.md) is a shared document: it can hold unrelated guidance for
+     * different task files, so a rejection or retirement on the same target is not by itself a contradiction.
+     */
+    private function isDocumentTarget(RecallGuidance $guidance): bool
+    {
+        return $guidance->target !== null
+            && (str_ends_with($guidance->target, '.md') || $guidance->targetType === 'skill');
     }
 
     /**
