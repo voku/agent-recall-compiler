@@ -6,6 +6,8 @@ The format follows Keep a Changelog, and this project uses semantic versioning w
 
 ## [Unreleased]
 
+## [0.29.27] - 2026-12-11
+
 ### Fixed
 
 - Selected guidance for a named skill target no longer blocks compilation as contradicting a rejected or retired proposal on the same skill when the two match different task files and share no task tag. A skill is one `SKILL.md` document that holds unrelated guidance, like a Markdown target, but the existing exemption for shared Markdown targets recognised only targets ending in `.md`, so a task that touched files of two unrelated skill rules was blocked. The same task file or a shared tag still blocks.
