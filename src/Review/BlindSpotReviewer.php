@@ -33,7 +33,11 @@ final class BlindSpotReviewer
             && !str_contains($taskId, '..');
     }
 
-    public function review(string $taskId, string $outputDir): ReviewReport
+    /**
+     * @param ReviewCheckpoint|null $reviewCheckpoint a host-recorded independent review; when given, it replaces
+     *                                                the session-marker search and the report names its source
+     */
+    public function review(string $taskId, string $outputDir, ?ReviewCheckpoint $reviewCheckpoint = null): ReviewReport
     {
         if (!self::isValidTaskId($taskId)) {
             throw new RuntimeException('Invalid task id.');
@@ -58,7 +62,9 @@ final class BlindSpotReviewer
         if ($this->matchedMarkers($text, self::OUTCOME_MARKERS) === []) {
             $findings[] = new BlindSpotFinding('missing_outcome_closeout', ReviewSeverity::WARN, 'No evidence shows recall outcome close-out was prepared or logged.', ['Searched markers: ' . implode(', ', self::OUTCOME_MARKERS)]);
         }
-        if ($this->matchedMarkers($text, self::REVIEW_MARKERS) === []) {
+        if ($reviewCheckpoint !== null) {
+            $findings[] = new BlindSpotFinding('review_checkpoint_supplied', ReviewSeverity::INFO, 'The host recorded an independent review checkpoint for this task.', ['Source: ' . $reviewCheckpoint->source]);
+        } elseif ($this->matchedMarkers($text, self::REVIEW_MARKERS) === []) {
             $findings[] = new BlindSpotFinding('missing_review_checkpoint', ReviewSeverity::WARN, 'No blind-spot review checkpoint marker was found.', ['Searched markers: ' . implode(', ', self::REVIEW_MARKERS)]);
         }
         $noise = $this->matchedMarkers($text, self::TOKEN_NOISE_MARKERS);

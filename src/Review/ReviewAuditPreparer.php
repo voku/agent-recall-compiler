@@ -25,6 +25,7 @@ final readonly class ReviewAuditPreparer
 
     /**
      * @param list<ReviewCoverageClaim> $coverageClaims unverified implementing-agent coverage claims rendered into the semantic review prompt only
+     * @param ReviewCheckpoint|null $reviewCheckpoint a host-recorded independent review; the audit names its source instead of warning missing_review_checkpoint
      */
     public function prepare(
         string $taskId,
@@ -33,6 +34,7 @@ final readonly class ReviewAuditPreparer
         ?string $implementationSnapshot = null,
         ?ReviewPromptOptions $promptOptions = null,
         array $coverageClaims = [],
+        ?ReviewCheckpoint $reviewCheckpoint = null,
     ): ReviewReportArtifact {
         if (!BlindSpotReviewer::isValidTaskId($taskId)) {
             throw new InvalidArgumentException('Review audit task id is invalid.');
@@ -48,7 +50,7 @@ final readonly class ReviewAuditPreparer
 
         $claims = ReviewCoverageClaimList::fromList($coverageClaims)->claims;
 
-        $report = (new BlindSpotReviewer($this->workspacePath))->review($taskId, $outputDirectory);
+        $report = (new BlindSpotReviewer($this->workspacePath))->review($taskId, $outputDirectory, $reviewCheckpoint);
         if ($contractRevision !== null) {
             $report = new ReviewReport(
                 taskId: $report->taskId,

@@ -9,7 +9,10 @@ use PHPUnit\Framework\TestCase;
 use RecursiveDirectoryIterator;
 use RecursiveIteratorIterator;
 use voku\AgentRecallCompiler\Review\BlindSpotFinding;
+use InvalidArgumentException;
 use voku\AgentRecallCompiler\Review\BlindSpotReviewer;
+use voku\AgentRecallCompiler\Review\ReviewAuditPreparer;
+use voku\AgentRecallCompiler\Review\ReviewCheckpoint;
 use voku\AgentRecallCompiler\Review\ReviewCli;
 use voku\AgentRecallCompiler\Review\ReviewPromptBuilder;
 use voku\AgentRecallCompiler\Review\ReviewReportWriter;
@@ -178,6 +181,69 @@ final class ReviewTest extends TestCase
         self::assertSame('ok', $report->status());
         self::assertNotContains('missing_validation_evidence', array_map(static fn ($finding): string => $finding->id, $report->findings));
         self::assertNotContains('missing_review_checkpoint', array_map(static fn ($finding): string => $finding->id, $report->findings));
+    }
+
+    public function testHostReviewCheckpointReplacesTheMissingCheckpointWarningAndNamesItsSource(): void
+    {
+        $this->writeValidationWorkspace('Required validation');
+
+        $report = (new BlindSpotReviewer($this->root))->review('ABC-123', '.agent-recall/current', new ReviewCheckpoint('agent-loop pipeline review stage pass (context subagent:abc)'));
+        $byId = [];
+        foreach ($report->findings as $finding) {
+            $byId[$finding->id] = $finding;
+        }
+
+        self::assertArrayNotHasKey('missing_review_checkpoint', $byId);
+        self::assertArrayHasKey('review_checkpoint_supplied', $byId);
+        self::assertSame(['Source: agent-loop pipeline review stage pass (context subagent:abc)'], $byId['review_checkpoint_supplied']->evidence);
+    }
+
+    public function testWithoutHostReviewCheckpointTheSessionMarkerCheckIsUnchanged(): void
+    {
+        $this->writeValidationWorkspace('Required validation');
+
+        $findingIds = array_map(static fn ($finding): string => $finding->id, (new BlindSpotReviewer($this->root))->review('ABC-123', '.agent-recall/current')->findings);
+
+        self::assertContains('missing_review_checkpoint', $findingIds);
+        self::assertNotContains('review_checkpoint_supplied', $findingIds);
+    }
+
+    public function testAuditPreparerAndCliPassTheHostReviewCheckpointToTheAudit(): void
+    {
+        $this->writeValidationWorkspace('Required validation');
+        $checkpoint = new ReviewCheckpoint('agent-loop pipeline review stage pass');
+
+        $artifact = (new ReviewAuditPreparer($this->root))->prepare('ABC-123', '.agent-recall/current', reviewCheckpoint: $checkpoint);
+        $preparedIds = array_map(static fn ($finding): string => $finding->id, $artifact->report->findings);
+        self::assertContains('review_checkpoint_supplied', $preparedIds);
+        self::assertNotContains('missing_review_checkpoint', $preparedIds);
+
+        ob_start();
+        $exit = (new ReviewCli($this->root))->withReviewCheckpoint($checkpoint)->run(['agent-recall', 'blindspots', 'ABC-123']);
+        ob_end_clean();
+        $json = (string) file_get_contents($this->root . '/.agent-recall/current/reviews/ABC-123.blindspots.json');
+
+        self::assertSame(0, $exit);
+        self::assertStringContainsString('review_checkpoint_supplied', $json);
+        self::assertStringNotContainsString('missing_review_checkpoint', $json);
+    }
+
+    /** @return iterable<string, array{string}> */
+    public static function invalidReviewCheckpointSources(): iterable
+    {
+        yield 'empty' => [''];
+        yield 'surrounding whitespace' => [' review '];
+        yield 'multi-line' => ["review\nstage"];
+        yield 'too long' => [str_repeat('x', ReviewCheckpoint::MAX_SOURCE_BYTES + 1)];
+        yield 'invalid UTF-8' => ["review \xC3"];
+    }
+
+    #[DataProvider('invalidReviewCheckpointSources')]
+    public function testReviewCheckpointRejectsAnUnboundedOrMalformedSource(string $source): void
+    {
+        $this->expectException(InvalidArgumentException::class);
+
+        new ReviewCheckpoint($source);
     }
 
     public function testHistoricalSessionPlanIsNotAutoDiscovered(): void

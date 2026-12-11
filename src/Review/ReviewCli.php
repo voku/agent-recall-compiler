@@ -12,6 +12,8 @@ final class ReviewCli
     /** @var list<ReviewCoverageClaim> */
     private array $coverageClaims = [];
 
+    private ?ReviewCheckpoint $reviewCheckpoint = null;
+
     public function __construct(private readonly string $workspacePath) {}
 
     /**
@@ -27,6 +29,20 @@ final class ReviewCli
     {
         $cli = clone $this;
         $cli->coverageClaims = ReviewCoverageClaimList::fromList($claims)->claims;
+
+        return $cli;
+    }
+
+    /**
+     * The same CLI with a host-recorded independent review checkpoint for the `blindspots` audit.
+     *
+     * A governed host records its review as workflow state, which argv cannot carry, so the host that owns
+     * it passes it here. The audit report names its source instead of warning `missing_review_checkpoint`.
+     */
+    public function withReviewCheckpoint(?ReviewCheckpoint $checkpoint): self
+    {
+        $cli = clone $this;
+        $cli->reviewCheckpoint = $checkpoint;
 
         return $cli;
     }
@@ -109,6 +125,7 @@ final class ReviewCli
             implementationSnapshot: $implementationSnapshot,
             promptOptions: $promptOptions,
             coverageClaims: $this->coverageClaims,
+            reviewCheckpoint: $this->reviewCheckpoint,
         );
         $report = $artifact->report;
 
