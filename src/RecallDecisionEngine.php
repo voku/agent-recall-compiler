@@ -291,17 +291,23 @@ final class RecallDecisionEngine
             }
             $ids = array_map(static fn (RecallGuidance $item): string => $item->id, $items);
             $first = $items[0];
+            // The applied proof names the file the guidance was written into. For a file target that is the target
+            // itself; for a named target (e.g. a skill) it is the file behind the name. Either way every item must
+            // point at the same proven file snapshot, and that snapshot must be the current file content.
+            $sourceRef = $first->appliedTargetSourceRef;
             $sameAppliedSnapshot = $first->status === 'applied'
-                && $first->appliedTargetSourceRef === $target
+                && $sourceRef !== null
+                && trim($sourceRef) !== ''
+                && ($first->targetType !== 'file' || $sourceRef === $target)
                 && $first->appliedTargetContentHash !== null
                 && preg_match('/^[a-f0-9]{64}$/', $first->appliedTargetContentHash) === 1;
-            $targetContent = $readTaskFile === null ? null : $readTaskFile($target);
+            $targetContent = $readTaskFile === null || $sourceRef === null ? null : $readTaskFile($sourceRef);
             $sameAppliedSnapshot = $sameAppliedSnapshot && $targetContent !== null
                 && hash('sha256', $targetContent) === $first->appliedTargetContentHash;
             foreach ($items as $item) {
                 $sameAppliedSnapshot = $sameAppliedSnapshot
                     && $item->status === 'applied'
-                    && $item->appliedTargetSourceRef === $target
+                    && $item->appliedTargetSourceRef === $sourceRef
                     && $item->appliedTargetContentHash === $first->appliedTargetContentHash
                     && $item->new !== null && $item->new !== ''
                     && str_contains($targetContent, $item->new);

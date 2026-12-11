@@ -6,6 +6,10 @@ The format follows Keep a Changelog, and this project uses semantic versioning w
 
 ## [Unreleased]
 
+### Fixed
+
+- Two applied guidance items for the same named target (for example one skill) no longer block compilation with "Multiple active guidance items target …" when both proofs point at the same current file snapshot. The check compared the proof's file path (`target_source_ref`, e.g. `docs/skills/x/SKILL.md`) with the target name (`x`), which never matches for a named target, so every task that selected two applied items of one skill was blocked. It now reads the proven file, requires every item to name that same file and hash, and requires each item's wording in it. Different proof files, a changed file, missing wording, or a `file` target whose proof names another file still block.
+
 ## [0.29.25] - 2026-12-09
 
 ### Fixed
