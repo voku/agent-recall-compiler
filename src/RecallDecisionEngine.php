@@ -298,6 +298,7 @@ final class RecallDecisionEngine
             $sameAppliedSnapshot = $first->status === 'applied'
                 && $sourceRef !== null
                 && trim($sourceRef) !== ''
+                && ($first->targetType !== 'file' || $sourceRef === $target)
                 && $first->appliedTargetContentHash !== null
                 && preg_match('/^[a-f0-9]{64}$/', $first->appliedTargetContentHash) === 1;
             $targetContent = $readTaskFile === null || $sourceRef === null ? null : $readTaskFile($sourceRef);
