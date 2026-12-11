@@ -10,6 +10,18 @@ The format follows Keep a Changelog, and this project uses semantic versioning w
 
 - An embedding host can pass a `ReviewCheckpoint`, an independent review it recorded as its own workflow state, to `ReviewAuditPreparer::prepare(reviewCheckpoint: ...)`, `BlindSpotReviewer::review()` or `ReviewCli::withReviewCheckpoint()` (#353). The blind-spot audit then reports an INFO `review_checkpoint_supplied` finding that names the source, instead of the `missing_review_checkpoint` warning, which a governed `agent-loop` Run triggered on every task because its review is not session prose. Without a checkpoint, the session-marker check is unchanged.
 
+## [0.29.27] - 2026-12-11
+
+### Fixed
+
+- Selected guidance for a named skill target no longer blocks compilation as contradicting a rejected or retired proposal on the same skill when the two match different task files and share no task tag. A skill is one `SKILL.md` document that holds unrelated guidance, like a Markdown target, but the existing exemption for shared Markdown targets recognised only targets ending in `.md`, so a task that touched files of two unrelated skill rules was blocked. The same task file or a shared tag still blocks.
+
+## [0.29.26] - 2026-12-11
+
+### Fixed
+
+- Two applied guidance items for the same named target (for example one skill) no longer block compilation with "Multiple active guidance items target …" when both proofs point at the same current file snapshot. The check compared the proof's file path (`target_source_ref`, e.g. `docs/skills/x/SKILL.md`) with the target name (`x`), which never matches for a named target, so every task that selected two applied items of one skill was blocked. It now reads the proven file, requires every item to name that same file and hash, and requires each item's wording in it. Different proof files, a changed file, missing wording, or a `file` target whose proof names another file still block.
+
 ## [0.29.25] - 2026-12-09
 
 ### Fixed
