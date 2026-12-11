@@ -436,6 +436,52 @@ final class RecallCompilerTest extends TestCase
         (new RecallDecisionEngine())->decide(new TaskBrief('ITPNG-123', 'Auth', ['src/Auth/OAuth.php']), $items, [], [], readTaskFile: static fn (string $path): ?string => $path === 'auth' ? $content : null);
     }
 
+    public function testAppliedGuidanceForANamedSkillTargetCanShareItsProvenFileSnapshot(): void
+    {
+        // A skill is targeted by name, but the applied proof names the file the guidance was written into.
+        $content = "# Unit testing\n\nnew 1\n\nnew 2\n";
+        $hash = hash('sha256', $content);
+        $file = 'docs/skills/unit-testing/SKILL.md';
+        $items = [
+            new RecallGuidance('g-1', 'ADD', 'skill', 'unit-testing', ['src/Auth'], null, 'new 1', 'reason', null, [], 'applied', appliedTargetSourceRef: $file, appliedTargetContentHash: $hash),
+            new RecallGuidance('g-2', 'ADD', 'skill', 'unit-testing', ['src/Billing'], null, 'new 2', 'reason', null, [], 'applied', appliedTargetSourceRef: $file, appliedTargetContentHash: $hash),
+        ];
+        $result = (new RecallDecisionEngine())->decide(
+            new TaskBrief('ITPNG-123', 'Auth and billing', ['src/Auth/OAuth.php', 'src/Billing/Invoice.php']),
+            $items,
+            [],
+            [],
+            readTaskFile: static fn (string $path): ?string => $path === $file ? $content : null,
+        );
+        self::assertCount(2, $result->selectedGuidance);
+    }
+
+    public function testAppliedGuidanceForANamedTargetWithDifferentProofFilesStillBlocks(): void
+    {
+        $content = 'new 1 and new 2';
+        $hash = hash('sha256', $content);
+        $items = [
+            new RecallGuidance('g-1', 'ADD', 'skill', 'unit-testing', ['src/Auth'], null, 'new 1', 'reason', null, [], 'applied', appliedTargetSourceRef: 'docs/a/SKILL.md', appliedTargetContentHash: $hash),
+            new RecallGuidance('g-2', 'ADD', 'skill', 'unit-testing', ['src/Auth'], null, 'new 2', 'reason', null, [], 'applied', appliedTargetSourceRef: 'docs/b/SKILL.md', appliedTargetContentHash: $hash),
+        ];
+        $this->expectException(\RuntimeException::class);
+        $this->expectExceptionMessage("Multiple active guidance items target 'unit-testing'");
+        (new RecallDecisionEngine())->decide(new TaskBrief('ITPNG-123', 'Auth', ['src/Auth/OAuth.php']), $items, [], [], readTaskFile: static fn (string $path): string => $content);
+    }
+
+    public function testAppliedGuidanceForANamedTargetWhoseProofFileChangedStillBlocks(): void
+    {
+        $file = 'docs/skills/unit-testing/SKILL.md';
+        $hash = hash('sha256', 'new 1 and new 2');
+        $items = [
+            new RecallGuidance('g-1', 'ADD', 'skill', 'unit-testing', ['src/Auth'], null, 'new 1', 'reason', null, [], 'applied', appliedTargetSourceRef: $file, appliedTargetContentHash: $hash),
+            new RecallGuidance('g-2', 'ADD', 'skill', 'unit-testing', ['src/Auth'], null, 'new 2', 'reason', null, [], 'applied', appliedTargetSourceRef: $file, appliedTargetContentHash: $hash),
+        ];
+        $this->expectException(\RuntimeException::class);
+        $this->expectExceptionMessage('Multiple active guidance items');
+        (new RecallDecisionEngine())->decide(new TaskBrief('ITPNG-123', 'Auth', ['src/Auth/OAuth.php']), $items, [], [], readTaskFile: static fn (string $path): ?string => $path === $file ? 'new 1 and new 2, edited later' : null);
+    }
+
     public function testDecidesThrowsOnDirectiveConflict(): void
     {
         $activeGuidance = [
