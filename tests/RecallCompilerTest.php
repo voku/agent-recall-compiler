@@ -918,6 +918,40 @@ final class RecallCompilerTest extends TestCase
         self::assertCount(1, $result->selectedRejections);
     }
 
+    public function testDifferentTaskFilesDoNotMakeASharedSkillTargetAConflict(): void
+    {
+        // A skill is addressed by name, but it is one SKILL.md document holding unrelated guidance like MEMORY.md.
+        $guidance = [new RecallGuidance('active', 'ADD', 'skill', 'unit-testing', ['src/Auth/'], null, 'Isolate static caches', 'Reason', 'Boundary', [], 'applied', patternKey: 'test.static.cache')];
+        $rejected = [new RecallRejection('rejected', 'Superseded by another wording.', ['migrations/'], 'ADD', 'unit-testing', patternKey: 'test.temporary.table')];
+        $retired = [new RecallRetirement('retired', 'Retired for cause.', ['migrations/'], 'ADD', 'unit-testing')];
+        $task = new TaskBrief('TASK-1', 'Change auth and add a migration', ['src/Auth/User.php', 'migrations/20260101_add_column.php']);
+
+        $result = (new RecallDecisionEngine())->decide($task, $guidance, $rejected, [], [], $retired);
+
+        self::assertSame(['active'], array_map(static fn (RecallGuidance $g): string => $g->id, $result->selectedGuidance));
+        self::assertCount(1, $result->selectedRejections);
+    }
+
+    public function testSharedSkillTargetStillBlocksOnTheSameTaskFile(): void
+    {
+        $guidance = [new RecallGuidance('active', 'ADD', 'skill', 'unit-testing', ['src/'], null, 'Guidance', 'Reason', 'Boundary', [], 'applied')];
+        $rejected = [new RecallRejection('rejected', 'Rejected.', ['src/Auth/'], 'ADD', 'unit-testing')];
+        $task = new TaskBrief('TASK-1', 'Change auth', ['src/Auth/User.php']);
+
+        $this->expectExceptionMessage("contradicts rejected proposal 'rejected'");
+        (new RecallDecisionEngine())->decide($task, $guidance, $rejected, [], []);
+    }
+
+    public function testSharedSkillTargetKeepsConflictWhenTagsOverlap(): void
+    {
+        $guidance = [new RecallGuidance('active', 'ADD', 'skill', 'unit-testing', ['src/'], null, 'Guidance', 'Reason', 'Boundary', [], 'applied', ['auth'])];
+        $retired = [new RecallRetirement('retired', 'Retired for cause.', ['templates/'], 'ADD', 'unit-testing')];
+        $task = new TaskBrief('TASK-1', 'Change auth', ['src/User.php', 'templates/user.tpl'], tags: ['auth']);
+
+        $this->expectExceptionMessage("contradicts retired proposal 'retired'");
+        (new RecallDecisionEngine())->decide($task, $guidance, [], [], [], $retired);
+    }
+
     public function testSharedMarkdownTargetStillBlocksOnTheSameTaskFile(): void
     {
         $guidance = [new RecallGuidance('active', 'ADD', 'memory', 'MEMORY.md', ['src/'], null, 'Guidance', 'Reason', 'Boundary', [], 'applied')];
