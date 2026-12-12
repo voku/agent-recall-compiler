@@ -42,6 +42,27 @@ final class LearningNoteRecallProviderTest extends TestCase
         self::assertArrayNotHasKey('learning-note.none', $byId);
     }
 
+    public function testDotNamedPathsKeepTheirDotWhenMatched(): void
+    {
+        $provider = $this->provider([
+            $this->note('learning-note.dot', ['.github/workflows'], []),
+            $this->note('learning-note.plain', ['github'], []),
+        ]);
+        $result = $provider->collect(
+            new TaskBrief('TASK-146', 'Workflow pin', ['./.github/workflows/ci.yml', 'src//A.php']),
+            new RecallRootConfig('/tmp/learning', 'constraints/active'),
+        );
+
+        $byId = [];
+        foreach ($result->facts as $fact) {
+            if ($fact->type === 'learning_precedent') {
+                $byId[$fact->payload['note_id']] = $fact->payload;
+            }
+        }
+        self::assertSame(['learning-note.dot'], array_keys($byId), 'a note scoped "github" must not match ".github/..."');
+        self::assertSame(['.github/workflows/ci.yml'], $byId['learning-note.dot']['matching_task_files']);
+    }
+
     public function testCurrentSpecificPrecedentWinsRenderingBudgetBeforeGlobalAndStale(): void
     {
         $notes = [
