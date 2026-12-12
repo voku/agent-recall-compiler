@@ -6,6 +6,12 @@ The format follows Keep a Changelog, and this project uses semantic versioning w
 
 ## [Unreleased]
 
+## [0.29.30] - 2026-12-12
+
+### Fixed
+
+- LearningNote scope matching no longer strips the dot of a dot-named path. Path normalisation trimmed every leading `.` and `/`, so `.github/workflows/ci.yml` became `github/workflows/ci.yml`: a note scoped `github` matched a task file under `.github/`, and `matching_task_files` reported the path without its dot, which made a host's comparison with the note scope fail (voku/agent-loop#1716). Normalisation now removes only `./` segments and leading slashes, after collapsing repeated slashes and backslashes as before.
+
 ## [0.29.29] - 2026-12-12
 
 ### Added

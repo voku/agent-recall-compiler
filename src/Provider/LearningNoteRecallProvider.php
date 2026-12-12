@@ -292,7 +292,11 @@ final readonly class LearningNoteRecallProvider implements ConditionalRecallProv
             return $path;
         }
 
-        return ltrim(preg_replace('~/+~', '/', $path) ?? $path, './');
+        $path = preg_replace('~/+~', '/', $path) ?? $path;
+        // Drop "./" segments and the leading slash, never the dot of a dot-named path such as ".github".
+        $path = preg_replace('~^(?:\./|/)+~', '', $path) ?? $path;
+
+        return $path === '.' ? '' : $path;
     }
 
     /**
