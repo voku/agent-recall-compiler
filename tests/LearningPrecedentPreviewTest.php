@@ -54,6 +54,20 @@ final class LearningPrecedentPreviewTest extends TestCase
         self::assertSame('pattern.learning-note.gate', $precedents[0]->patternKey);
         self::assertSame(['src/Workflow/WorkflowCloseReadinessInspector.php'], $precedents[0]->matchingTaskFiles);
         self::assertSame('Prior root cause for learning-note.gate', $precedents[0]->rootCause);
+        self::assertSame(['src/Workflow/WorkflowCloseReadinessInspector.php'], $precedents[0]->noteScope);
+    }
+
+    public function testNoteScopeCarriesTheEarlierCaseBeyondTheMatchingFiles(): void
+    {
+        $preview = new LearningPrecedentPreview($this->provider([
+            $this->note('learning-note.coupled', ['composer.json', 'docs/architecture/supported-release-set.md']),
+        ]));
+
+        $precedents = $preview->forCandidateScope($this->root, 'REL-003', ['composer.json']);
+
+        self::assertCount(1, $precedents);
+        self::assertSame(['composer.json'], $precedents[0]->matchingTaskFiles);
+        self::assertSame(['composer.json', 'docs/architecture/supported-release-set.md'], $precedents[0]->noteScope);
     }
 
     public function testANoteWithoutRootCauseRendersNone(): void
@@ -88,6 +102,13 @@ final class LearningPrecedentPreviewTest extends TestCase
     {
         $this->expectException(InvalidArgumentException::class);
         new RenderedLearningPrecedent(' ', null, null, null, []);
+    }
+
+    public function testDirectConstructionRejectsANoteScopeThatIsNotAStringList(): void
+    {
+        $this->expectException(InvalidArgumentException::class);
+        $this->expectExceptionMessage('noteScope must be a list of strings');
+        new RenderedLearningPrecedent('learning-note.a', null, null, null, [], null, ['a' => 'src/A.php']); // @phpstan-ignore argument.type (deliberate malformed host input)
     }
 
     public function testUnavailableLearningOwnerPreviewsNothing(): void

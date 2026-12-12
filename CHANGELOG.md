@@ -6,6 +6,12 @@ The format follows Keep a Changelog, and this project uses semantic versioning w
 
 ## [Unreleased]
 
+## [0.29.29] - 2026-12-12
+
+### Added
+
+- `RenderedLearningPrecedent::$noteScope` carries the whole scope the earlier case's LearningNote declared (files, directories or globs), next to `matchingTaskFiles`, the current task's matches. `LearningPrecedentPreview::forCandidateScope()` and `CompiledRecallOutput::renderedLearningPrecedents()` fill it from the `learning_precedent` fact's existing `scope`, so `facts.json` is unchanged. A host can show the files outside the current task as historical evidence of that case without reading Learning itself (voku/agent-loop#1716); they are not files the current task must change. Direct construction rejects a `noteScope` that is not a list of strings, as it already did for `matchingTaskFiles`.
+
 ## [0.29.28] - 2026-12-11
 
 ### Added
