@@ -19,12 +19,18 @@ use InvalidArgumentException;
  * enough: given only a note's title and guidance, agents left the wrong design
  * but did not reach the right one, while the same note with its root cause led
  * two of three to it (voku/agent-loop dogfood E5c/E5d, 2026-12-03).
+ *
+ * The note scope is the whole scope the earlier case declared (files,
+ * directories or globs), of which matchingTaskFiles are the current task's
+ * matches. A host may show the rest as historical evidence of that case; it is
+ * not a list of files the current task must change.
  */
 final readonly class RenderedLearningPrecedent
 {
     /**
      * @param non-empty-string $noteId
      * @param list<string> $matchingTaskFiles
+     * @param list<string> $noteScope
      */
     public function __construct(
         public string $noteId,
@@ -33,19 +39,22 @@ final readonly class RenderedLearningPrecedent
         public ?string $guidance,
         public array $matchingTaskFiles,
         public ?string $rootCause = null,
+        public array $noteScope = [],
     ) {
         if (trim($noteId) === '') {
             throw new InvalidArgumentException('RenderedLearningPrecedent noteId must be a non-empty string.');
         }
-        self::assertStringList($matchingTaskFiles);
+        self::assertStringList($matchingTaskFiles, 'matchingTaskFiles');
+        self::assertStringList($noteScope, 'noteScope');
     }
 
     /**
      * Build from a `learning_precedent` fact payload; null unless Recall renders it.
      *
      * @param array<mixed> $payload
+     * @param list<string> $noteScope the fact's scope, which is the note's declared scope
      */
-    public static function fromFactPayload(array $payload): ?self
+    public static function fromFactPayload(array $payload, array $noteScope = []): ?self
     {
         if (($payload['render'] ?? null) !== true) {
             return null;
@@ -64,18 +73,19 @@ final readonly class RenderedLearningPrecedent
             self::nonEmpty($content['guidance'] ?? null),
             array_values(array_filter($files, 'is_string')),
             self::nonEmpty($content['root_cause'] ?? null),
+            $noteScope,
         );
     }
 
     /** @param array<mixed> $values */
-    private static function assertStringList(array $values): void
+    private static function assertStringList(array $values, string $field): void
     {
         if (!array_is_list($values)) {
-            throw new InvalidArgumentException('RenderedLearningPrecedent matchingTaskFiles must be a list of strings.');
+            throw new InvalidArgumentException('RenderedLearningPrecedent ' . $field . ' must be a list of strings.');
         }
         foreach ($values as $value) {
             if (!is_string($value)) {
-                throw new InvalidArgumentException('RenderedLearningPrecedent matchingTaskFiles must be a list of strings.');
+                throw new InvalidArgumentException('RenderedLearningPrecedent ' . $field . ' must be a list of strings.');
             }
         }
     }

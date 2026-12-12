@@ -6,6 +6,7 @@ namespace voku\AgentRecallCompiler;
 
 use voku\AgentRecallCompiler\Output\RenderedLearningPrecedent;
 use voku\AgentRecallCompiler\Provider\LearningNoteRecallProvider;
+use voku\AgentRecallCompiler\Provider\RecallFact;
 use voku\AgentRecallCompiler\Rendering\LearningPrecedentRanking;
 
 /**
@@ -46,17 +47,17 @@ final readonly class LearningPrecedentPreview
         }
 
         $result = $this->provider->collect(new TaskBrief($taskId, '', $files, tags: $tags), $rootConfig);
-        $payloads = [];
+        $facts = [];
         foreach ($result->facts as $fact) {
             if ($fact->type === 'learning_precedent') {
-                $payloads[] = $fact->payload;
+                $facts[] = $fact;
             }
         }
-        usort($payloads, LearningPrecedentRanking::compare(...));
+        usort($facts, static fn (RecallFact $left, RecallFact $right): int => LearningPrecedentRanking::compare($left->payload, $right->payload));
 
         $rendered = [];
-        foreach ($payloads as $payload) {
-            $precedent = RenderedLearningPrecedent::fromFactPayload($payload);
+        foreach ($facts as $fact) {
+            $precedent = RenderedLearningPrecedent::fromFactPayload($fact->payload, $fact->scope);
             if ($precedent !== null) {
                 $rendered[] = $precedent;
             }

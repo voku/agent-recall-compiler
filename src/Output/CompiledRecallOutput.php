@@ -183,7 +183,7 @@ final readonly class CompiledRecallOutput
      */
     public function renderedLearningPrecedents(): array
     {
-        $payloads = [];
+        $facts = [];
         foreach ($this->facts as $fact) {
             if ($fact->type !== 'learning_precedent' || ($fact->payload['render'] ?? null) !== true) {
                 continue;
@@ -192,13 +192,13 @@ final readonly class CompiledRecallOutput
             if ($this->finalLearningPrecedentIds !== null && !in_array($noteId, $this->finalLearningPrecedentIds, true)) {
                 continue;
             }
-            $payloads[] = $fact->payload;
+            $facts[] = $fact;
         }
-        usort($payloads, LearningPrecedentRanking::compare(...));
+        usort($facts, static fn (RecallFact $left, RecallFact $right): int => LearningPrecedentRanking::compare($left->payload, $right->payload));
 
         $rendered = [];
-        foreach ($payloads as $payload) {
-            $precedent = RenderedLearningPrecedent::fromFactPayload($payload);
+        foreach ($facts as $fact) {
+            $precedent = RenderedLearningPrecedent::fromFactPayload($fact->payload, $fact->scope);
             if ($precedent !== null) {
                 $rendered[] = $precedent;
             }

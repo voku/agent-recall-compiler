@@ -257,6 +257,7 @@ final class CompiledRecallOutputReaderTest extends TestCase
         $precedent = static fn (string $noteId, string $state, bool $render): array => [
             'type' => 'learning_precedent',
             'source_ref' => 'agent-learning:' . $noteId,
+            'scope' => ['src/Roles.php', 'src/RoleSync.php'],
             'payload' => [
                 'note_id' => $noteId,
                 'pattern_key' => 'roles.desired_state',
@@ -295,6 +296,8 @@ final class CompiledRecallOutputReaderTest extends TestCase
         self::assertSame(['learning-note.2026-09-10.cccccc'], array_map(static fn ($p) => $p->noteId, $rendered));
         self::assertSame('Store member-scoped rights as desired state', $rendered[0]->title);
         self::assertSame('Keep desired roles separate from applied roles.', $rendered[0]->guidance);
+        self::assertSame(['src/Roles.php'], $rendered[0]->matchingTaskFiles);
+        self::assertSame(['src/Roles.php', 'src/RoleSync.php'], $rendered[0]->noteScope);
     }
 
     public function testRenderedPrecedentsFollowBriefingRankAndTheSelectionReportsFinalDecision(): void
