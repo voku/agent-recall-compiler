@@ -22,8 +22,11 @@ use InvalidArgumentException;
  *
  * The note scope is the whole scope the earlier case declared (files,
  * directories or globs), of which matchingTaskFiles are the current task's
- * matches. A host may show the rest as historical evidence of that case; it is
- * not a list of files the current task must change.
+ * matches. matchingNoteScope names the note-scope entries, as declared, that
+ * selected the note for this task (by file or as a project-wide scope), so a
+ * host can show the remaining entries as historical evidence of that case
+ * without repeating Recall's path matching; they are not files the current
+ * task must change.
  */
 final readonly class RenderedLearningPrecedent
 {
@@ -31,6 +34,7 @@ final readonly class RenderedLearningPrecedent
      * @param non-empty-string $noteId
      * @param list<string> $matchingTaskFiles
      * @param list<string> $noteScope
+     * @param list<string> $matchingNoteScope
      */
     public function __construct(
         public string $noteId,
@@ -40,12 +44,14 @@ final readonly class RenderedLearningPrecedent
         public array $matchingTaskFiles,
         public ?string $rootCause = null,
         public array $noteScope = [],
+        public array $matchingNoteScope = [],
     ) {
         if (trim($noteId) === '') {
             throw new InvalidArgumentException('RenderedLearningPrecedent noteId must be a non-empty string.');
         }
         self::assertStringList($matchingTaskFiles, 'matchingTaskFiles');
         self::assertStringList($noteScope, 'noteScope');
+        self::assertStringList($matchingNoteScope, 'matchingNoteScope');
     }
 
     /**
@@ -65,6 +71,7 @@ final readonly class RenderedLearningPrecedent
         }
         $content = is_array($payload['content'] ?? null) ? $payload['content'] : [];
         $files = is_array($payload['matching_task_files'] ?? null) ? $payload['matching_task_files'] : [];
+        $matchingScope = is_array($payload['matching_note_scope'] ?? null) ? $payload['matching_note_scope'] : [];
 
         return new self(
             $noteId,
@@ -74,6 +81,7 @@ final readonly class RenderedLearningPrecedent
             array_values(array_filter($files, 'is_string')),
             self::nonEmpty($content['root_cause'] ?? null),
             $noteScope,
+            array_values(array_filter($matchingScope, 'is_string')),
         );
     }
 

@@ -264,6 +264,7 @@ final class CompiledRecallOutputReaderTest extends TestCase
                 'title' => 'Store member-scoped rights as desired state',
                 'evidence_state' => $state,
                 'matching_task_files' => ['src/Roles.php'],
+                'matching_note_scope' => ['src/Roles.php'],
                 'content' => $render ? ['guidance' => 'Keep desired roles separate from applied roles.'] : [],
                 'render' => $render,
             ],
@@ -298,6 +299,7 @@ final class CompiledRecallOutputReaderTest extends TestCase
         self::assertSame('Keep desired roles separate from applied roles.', $rendered[0]->guidance);
         self::assertSame(['src/Roles.php'], $rendered[0]->matchingTaskFiles);
         self::assertSame(['src/Roles.php', 'src/RoleSync.php'], $rendered[0]->noteScope);
+        self::assertSame(['src/Roles.php'], $rendered[0]->matchingNoteScope);
     }
 
     public function testRenderedPrecedentsFollowBriefingRankAndTheSelectionReportsFinalDecision(): void

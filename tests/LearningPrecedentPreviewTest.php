@@ -68,6 +68,7 @@ final class LearningPrecedentPreviewTest extends TestCase
         self::assertCount(1, $precedents);
         self::assertSame(['composer.json'], $precedents[0]->matchingTaskFiles);
         self::assertSame(['composer.json', 'docs/architecture/supported-release-set.md'], $precedents[0]->noteScope);
+        self::assertSame(['composer.json'], $precedents[0]->matchingNoteScope);
     }
 
     public function testANoteWithoutRootCauseRendersNone(): void
@@ -102,6 +103,19 @@ final class LearningPrecedentPreviewTest extends TestCase
     {
         $this->expectException(InvalidArgumentException::class);
         new RenderedLearningPrecedent(' ', null, null, null, []);
+    }
+
+    public function testDirectoryScopeEntryThatMatchedIsReportedAsMatchingNotHistorical(): void
+    {
+        $preview = new LearningPrecedentPreview($this->provider([
+            $this->note('learning-note.dir', ['src/Workflow', 'docs/old-design.md']),
+        ]));
+
+        $precedents = $preview->forCandidateScope($this->root, 'REL-003', ['src/Workflow/Gate.php']);
+
+        self::assertSame(['src/Workflow/Gate.php'], $precedents[0]->matchingTaskFiles);
+        self::assertSame(['src/Workflow'], $precedents[0]->matchingNoteScope);
+        self::assertSame(['src/Workflow', 'docs/old-design.md'], $precedents[0]->noteScope);
     }
 
     public function testDirectConstructionRejectsANoteScopeThatIsNotAStringList(): void

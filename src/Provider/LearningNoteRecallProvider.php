@@ -97,7 +97,7 @@ final readonly class LearningNoteRecallProvider implements ConditionalRecallProv
         foreach ($eligible as $candidate) {
             /** @var LearningNotePrecedentProjection $note */
             $note = $candidate['note'];
-            /** @var array{files: list<string>, tags: list<string>, specificity: int, reasons: list<string>} $match */
+            /** @var array{files: list<string>, scope: list<string>, tags: list<string>, specificity: int, reasons: list<string>} $match */
             $match = $candidate['match'];
             $render = $note->evidenceState === 'current' && $renderedCurrent < self::MAX_RENDERED_PRECEDENTS;
             $omissionReason = null;
@@ -129,6 +129,7 @@ final readonly class LearningNoteRecallProvider implements ConditionalRecallProv
                     'note_digest' => $note->digest,
                     'evidence_state' => $note->evidenceState,
                     'matching_task_files' => $match['files'],
+                    'matching_note_scope' => $match['scope'],
                     'matching_tags' => $match['tags'],
                     'match_reasons' => $match['reasons'],
                     'scope_specificity' => $match['specificity'],
@@ -168,26 +169,34 @@ final readonly class LearningNoteRecallProvider implements ConditionalRecallProv
     }
 
     /**
-     * @return array{files: list<string>, tags: list<string>, specificity: int, reasons: list<string>}|null
+     * @return array{files: list<string>, scope: list<string>, tags: list<string>, specificity: int, reasons: list<string>}|null
      */
     private function match(LearningNotePrecedentProjection $note, TaskBrief $task): ?array
     {
-        $scope = array_values(array_unique(array_map($this->normalizePath(...), $note->scope)));
+        $normalizedScope = array_map($this->normalizePath(...), $note->scope);
+        $scope = array_values(array_unique($normalizedScope));
         $global = $scope === [] || in_array('*', $scope, true) || in_array('/', $scope, true);
         $matchingFiles = [];
+        $matchedEntries = [];
         $specificity = 0;
         if ($global) {
             $specificity = 1;
+            foreach ($normalizedScope as $index => $candidate) {
+                if ($candidate === '*' || $candidate === '/') {
+                    $matchedEntries[$index] = true;
+                }
+            }
         } else {
             foreach ($task->files as $taskFile) {
                 $file = $this->normalizePath($taskFile);
-                foreach ($scope as $candidate) {
+                foreach ($normalizedScope as $index => $candidate) {
                     $prefix = rtrim($candidate, '/');
                     if ($prefix === '') {
                         continue;
                     }
                     if ($file === $prefix || str_starts_with($file, $prefix . '/')) {
                         $matchingFiles[] = $file;
+                        $matchedEntries[$index] = true;
                         $specificity = max($specificity, strlen($prefix) + ($file === $prefix ? 10000 : 0));
                     }
                 }
@@ -195,6 +204,13 @@ final readonly class LearningNoteRecallProvider implements ConditionalRecallProv
         }
         $matchingFiles = array_values(array_unique($matchingFiles));
         sort($matchingFiles, SORT_STRING);
+        $matchingScope = [];
+        foreach ($note->scope as $index => $entry) {
+            if (isset($matchedEntries[$index])) {
+                $matchingScope[] = $entry;
+            }
+        }
+        $matchingScope = array_values(array_unique($matchingScope));
 
         $noteTags = $this->canonicalTags($note->tags);
         $taskTags = $this->canonicalTags($task->tags);
@@ -218,6 +234,7 @@ final readonly class LearningNoteRecallProvider implements ConditionalRecallProv
 
         return [
             'files' => $matchingFiles,
+            'scope' => $matchingScope,
             'tags' => $matchingTags,
             'specificity' => $specificity,
             'reasons' => $reasons,
