@@ -44,6 +44,40 @@ final class DelegatedExecutionContinuationContractTest extends TestCase
         self::assertStringContainsString('unresolved required gates still prevent final success', $markdown);
     }
 
+    public function testSlicesGroupRelatedChangesAndThePlanIsCheckedBeforeTheFirstSlice(): void
+    {
+        $markdown = (new OperatingPromptRenderer())->render([
+            $this->fact('production-ready-handoff', 2, 'Create a production-ready handoff.'),
+            $this->fact('continue-until-done', 1, 'Continue until observed done evidence exists.'),
+        ]);
+
+        // L1 contracts and the L2 meta prompt carry the same slice wording.
+        self::assertSame(2, substr_count($markdown, 'A slice groups related changes that are implemented and validated together; it is not a single edit'));
+        self::assertSame(2, substr_count($markdown, 'work proceeds slice by slice, not edit by edit'));
+        self::assertSame(2, substr_count($markdown, 'the changes it groups'));
+        self::assertSame(2, substr_count($markdown, 'Before the first slice, check the slice plan internally'));
+        self::assertSame(2, substr_count($markdown, 'every authorized item is assigned to exactly one slice, no slice reaches beyond the approved scope, the order respects dependencies, and each slice has an executable checkpoint'));
+        self::assertSame(2, substr_count($markdown, 'Correct the slice plan instead of starting on a flawed one.'));
+        // Correcting the plan never becomes a self-made scope or human decision.
+        self::assertSame(2, substr_count($markdown, 'If a correct plan would require changing the approved Goal, acceptance criteria, scope, or non-goals, or a human, owner, reviewer, or accepted-risk decision, stop with `HUMAN_DECISION_REQUIRED` / `BLOCKED` and name the decision instead of amending the plan yourself.'));
+        self::assertSame(2, substr_count($markdown, 'This check is not approval and must never substitute for a human, owner, reviewer, accepted-risk, scope, or policy decision.'));
+
+        $l1Start = strpos($markdown, '## L1 Operating Contract');
+        self::assertIsInt($l1Start);
+        // Both the L2 meta prompt and the L1 contract define slices, then check the plan, then validate per slice.
+        foreach ([substr($markdown, 0, $l1Start), substr($markdown, $l1Start)] as $section) {
+            $define = strpos($section, 'define bounded executable slices before implementation');
+            $planCheck = strpos($section, 'Before the first slice, check the slice plan internally');
+            $perSlice = strpos($section, 'After each slice, run the relevant available validation');
+
+            self::assertIsInt($define);
+            self::assertIsInt($planCheck);
+            self::assertIsInt($perSlice);
+            self::assertLessThan($planCheck, $define);
+            self::assertLessThan($perSlice, $planCheck);
+        }
+    }
+
     public function testProductionReadyHandoffCannotHideKnownExternalPrerequisiteFailure(): void
     {
         $markdown = (new OperatingPromptRenderer())->render([

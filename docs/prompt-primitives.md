@@ -196,7 +196,7 @@ Need to expose where implementation had to guess because process guidance was mi
     -> prompt guidance-gaps
 ```
 
-`continue-until-done` owns instructions such as "split the remaining work into slices, validate each slice, confirm continuation internally, and keep going while existing authority remains valid." That internal continuation check is not permission to self-approve a human, owner, reviewer, accepted-risk, scope, or policy decision.
+`continue-until-done` owns instructions such as "split the remaining work into slices, validate each slice, confirm continuation internally, and keep going while existing authority remains valid." The slice discipline itself is part of the shared continuation rules that the renderer adds to the L1 Operating Contract section and to the L2 meta prompt's delegated execution rules: a slice groups related changes that are implemented and validated together, not a single edit; the agent checks the slice plan once before the first slice (each item in exactly one slice, scope, order, one executable checkpoint per slice) and then validates and checks continuation after each slice. The first of these rules tells the agent not to apply them to pure planning recipes such as `todo-card-handoff`. Neither internal check is permission to self-approve a human, owner, reviewer, accepted-risk, scope, or policy decision.
 
 Project-level `future-work` already assumes the completed work's current repository context is still fresh and asks for the highest-leverage evidence-backed investment. Do not create or stack another prompt merely to say "use the momentum/current context"; momentum can help preserve navigation context, but it does not create follow-up authority or widen the completed Contract.
 
