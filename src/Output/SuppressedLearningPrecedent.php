@@ -13,11 +13,16 @@ namespace voku\AgentRecallCompiler\Output;
  * was told. The session that just touched the drifted files is the best judge
  * of whether the lesson still holds, so hosts can surface this as Learning
  * maintenance. It carries no authority to republish or retire the note.
+ *
+ * noteScope is the scope the note declares and matchingNoteScope the declared
+ * entries that selected it for this task, as on RenderedLearningPrecedent.
  */
 final readonly class SuppressedLearningPrecedent
 {
     /**
      * @param list<string> $matchingTaskFiles
+     * @param list<string> $noteScope
+     * @param list<string> $matchingNoteScope
      */
     public function __construct(
         public string $noteId,
@@ -25,6 +30,8 @@ final readonly class SuppressedLearningPrecedent
         public ?string $title,
         public string $evidenceState,
         public array $matchingTaskFiles,
+        public array $noteScope = [],
+        public array $matchingNoteScope = [],
     ) {
     }
 }
