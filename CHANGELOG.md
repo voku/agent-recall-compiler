@@ -6,6 +6,12 @@ The format follows Keep a Changelog, and this project uses semantic versioning w
 
 ## [Unreleased]
 
+## [0.29.33] - 2026-12-13
+
+### Changed
+
+- The shared continuation rules, which Recall renders into the L1 Operating Contract section and into the L2 meta prompt's delegated execution rules, now say that a slice groups related changes that are implemented and validated together, not a single edit, and that work proceeds slice by slice. Before the first slice, the agent checks the slice plan internally: every authorized item assigned to exactly one slice, no slice beyond the approved scope, dependency order, and an executable checkpoint per slice. If a correct plan would need a scope change or a human, owner, reviewer or accepted-risk decision, the agent stops with `HUMAN_DECISION_REQUIRED` / `BLOCKED` instead of amending the plan itself; the check is not approval. As before, the rules' first line tells the agent not to apply them to pure planning recipes such as `todo-card-handoff`. `docs/prompt-primitives.md` describes where the slice wording lives.
+
 ## [0.29.32] - 2026-12-13
 
 ### Added
