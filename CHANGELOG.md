@@ -6,6 +6,12 @@ The format follows Keep a Changelog, and this project uses semantic versioning w
 
 ## [Unreleased]
 
+## [0.29.31] - 2026-12-13
+
+### Added
+
+- `RenderedLearningPrecedent::$matchingNoteScope` and the `learning_precedent` fact payload's `matching_note_scope` name the note-scope entries, as the note declares them, that selected the note for the task: entries that matched a task file, or `*`/`/` for a project-wide scope (voku/agent-loop#1716). `noteScope` minus these entries is the rest of the earlier case's scope, so a host no longer lists a directory entry such as `src/Workflow`, or a `./`-prefixed one, as historical when it is the entry that matched; it no longer needs to repeat Recall's path matching. A tag-only match names none. Direct construction validates the list like `noteScope`.
+
 ## [0.29.30] - 2026-12-12
 
 ### Fixed

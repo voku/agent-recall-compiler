@@ -63,6 +63,27 @@ final class LearningNoteRecallProviderTest extends TestCase
         self::assertSame(['.github/workflows/ci.yml'], $byId['learning-note.dot']['matching_task_files']);
     }
 
+    public function testMatchingNoteScopeNamesTheDeclaredEntriesThatSelectedTheNote(): void
+    {
+        $provider = $this->provider([
+            $this->note('learning-note.dir', ['./src/Workflow/', 'docs/guide.md', 'src/Workflow/', '.github/workflows/ci.yml'], []),
+            $this->note('learning-note.global', ['*', 'docs/'], []),
+        ]);
+        $result = $provider->collect(
+            new TaskBrief('TASK-147', 'Workflow change', ['src/Workflow/Gate.php', '.github/workflows/ci.yml']),
+            new RecallRootConfig('/tmp/learning', 'constraints/active'),
+        );
+
+        $byId = [];
+        foreach ($result->facts as $fact) {
+            if ($fact->type === 'learning_precedent') {
+                $byId[$fact->payload['note_id']] = $fact->payload;
+            }
+        }
+        self::assertSame(['./src/Workflow/', 'src/Workflow/', '.github/workflows/ci.yml'], $byId['learning-note.dir']['matching_note_scope']);
+        self::assertSame(['*'], $byId['learning-note.global']['matching_note_scope']);
+    }
+
     public function testCurrentSpecificPrecedentWinsRenderingBudgetBeforeGlobalAndStale(): void
     {
         $notes = [
