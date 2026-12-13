@@ -229,12 +229,15 @@ final readonly class CompiledRecallOutput
             $files = $fact->payload['matching_task_files'] ?? [];
             $patternKey = $fact->payload['pattern_key'] ?? null;
             $title = $fact->payload['title'] ?? null;
+            $matchingScope = $fact->payload['matching_note_scope'] ?? [];
             $suppressed[] = new SuppressedLearningPrecedent(
                 $noteId,
                 is_string($patternKey) ? $patternKey : null,
                 is_string($title) ? $title : null,
                 $state,
                 is_array($files) ? array_values(array_filter($files, 'is_string')) : [],
+                $fact->scope,
+                is_array($matchingScope) ? array_values(array_filter($matchingScope, 'is_string')) : [],
             );
         }
         usort($suppressed, static fn (SuppressedLearningPrecedent $a, SuppressedLearningPrecedent $b): int => $a->noteId <=> $b->noteId);

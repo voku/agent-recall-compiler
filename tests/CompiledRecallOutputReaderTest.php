@@ -292,6 +292,8 @@ final class CompiledRecallOutputReaderTest extends TestCase
         self::assertSame('review_needed', $suppressed[1]->evidenceState);
         self::assertSame('roles.desired_state', $suppressed[1]->patternKey);
         self::assertSame(['src/Roles.php'], $suppressed[1]->matchingTaskFiles);
+        self::assertSame(['src/Roles.php', 'src/RoleSync.php'], $suppressed[1]->noteScope);
+        self::assertSame(['src/Roles.php'], $suppressed[1]->matchingNoteScope);
 
         $rendered = $output->renderedLearningPrecedents();
         self::assertSame(['learning-note.2026-09-10.cccccc'], array_map(static fn ($p) => $p->noteId, $rendered));

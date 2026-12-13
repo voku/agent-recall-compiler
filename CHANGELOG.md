@@ -6,6 +6,12 @@ The format follows Keep a Changelog, and this project uses semantic versioning w
 
 ## [Unreleased]
 
+## [0.29.32] - 2026-12-13
+
+### Added
+
+- `SuppressedLearningPrecedent` now carries `noteScope` and `matchingNoteScope`, like `RenderedLearningPrecedent`: the scope the withheld note declares and the declared entries that selected it for the task (voku/agent-loop#1716). `CompiledRecallOutput::suppressedLearningPrecedents()` fills them from the `learning_precedent` fact's scope and `matching_note_scope`; both default to an empty list, also for bundles compiled before 0.29.31.
+
 ## [0.29.31] - 2026-12-13
 
 ### Added
