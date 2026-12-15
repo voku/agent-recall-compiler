@@ -6,6 +6,12 @@ The format follows Keep a Changelog, and this project uses semantic versioning w
 
 ## [Unreleased]
 
+## [0.29.34] - 2026-12-15
+
+### Added
+
+- Operating prompt recipes expose one optional presentation hint and example per purpose. Preview and compilation include the selected pair in the template digest. Manifests without a known purpose retain their existing content and identity (voku/agent-loop#1840).
+
 ## [0.29.33] - 2026-12-13
 
 ### Changed

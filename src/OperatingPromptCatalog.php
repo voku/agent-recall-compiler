@@ -66,6 +66,12 @@ final readonly class OperatingPromptCatalog
                 throw new RuntimeException('operating prompt manifest requires a prompts array: ' . $manifestPath);
             }
 
+            // Compilation may mix bundled and external manifests without an explicit metadata file.
+            // Resolve purpose by source, never by a matching external recipe name alone.
+            $bundled = $metadata === null && realpath($manifestPath) === realpath(PackageResources::consumerOperatingPrompts())
+                ? $this->loadMetadata(PackageResources::consumerOperatingPromptsMetadata())
+                : [];
+
             foreach ($prompts as $prompt) {
                 if (!is_array($prompt)) {
                     throw new RuntimeException('operating prompt manifest entries must be JSON objects: ' . $manifestPath);
@@ -92,12 +98,14 @@ final readonly class OperatingPromptCatalog
                     throw new RuntimeException('operating prompt metadata missing recipe: ' . $id);
                 }
 
+                $purpose = $recipeMetadata['purpose'] ?? $bundled[$id]['purpose'] ?? OperatingPromptRecipe::PURPOSE_UNSPECIFIED;
+                $template = OperatingPromptRecipe::withPresentation($template, $purpose);
                 $recipe = new OperatingPromptRecipe(
                     id: $id,
                     title: $recipeMetadata['title'] ?? $this->fallbackTitle($id),
                     description: $recipeMetadata['description'] ?? 'Operating prompt ' . $id . '.',
                     level: $level,
-                    purpose: $recipeMetadata['purpose'] ?? OperatingPromptRecipe::PURPOSE_UNSPECIFIED,
+                    purpose: $purpose,
                     arguments: $this->arguments($id, $placeholders, $recipeMetadata['arguments'] ?? null),
                     sourceRef: $manifestPath . '#' . $id,
                     templateSha256: hash('sha256', $template),

@@ -18,6 +18,44 @@ final readonly class OperatingPromptRecipe
     public const string PURPOSE_START = 'start';
     public const string PURPOSE_UNSPECIFIED = 'unspecified';
 
+    private const array PRESENTATION = [
+        self::PURPOSE_EXECUTE => [
+            'hint' => 'Pair the change with observed evidence.',
+            'example' => 'Fixed the page boundary. The failing page-two test now passes.',
+        ],
+        self::PURPOSE_HANDOFF => [
+            'hint' => 'Give the next reader a starting point and the remaining uncertainty.',
+            'example' => 'Start at Cache::get(). Concurrent expiry is still untested.',
+        ],
+        self::PURPOSE_PLAN => [
+            'hint' => 'Use a checklist of verifiable steps.',
+            'example' => '- [ ] Reproduce the empty last page before editing the query.',
+        ],
+        self::PURPOSE_RECOVER => [
+            'hint' => 'Connect the failed attempt to a different next check.',
+            'example' => 'The clean build still fails. Compare the locked dependency versions.',
+        ],
+        self::PURPOSE_REPORT => [
+            'hint' => 'Separate completed, active and blocked work.',
+            'example' => 'Completed: local tests. Active: CI. Blocked: review awaits CI.',
+        ],
+        self::PURPOSE_REVIEW => [
+            'hint' => 'Ground each finding in a location, consequence and fix.',
+            'example' => 'Cache.php:42: A missing expiry deletes valid entries. Check the key first.',
+        ],
+        self::PURPOSE_SIMPLIFY => [
+            'hint' => 'Name what can go and the behavior to preserve.',
+            'example' => 'Inline the single-use wrapper. Preserve the timeout override.',
+        ],
+        self::PURPOSE_START => [
+            'hint' => 'Lead with the unresolved question and the evidence needed.',
+            'example' => 'Which writer produced this entry? Check the stored schema version.',
+        ],
+    ];
+
+    /** @var array{hint: string, example: string}|null */
+    public ?array $presentation;
+
     /** @var 1|2 */
     public int $level;
 
@@ -72,6 +110,19 @@ final readonly class OperatingPromptRecipe
 
         $this->level = $level;
         $this->purpose = $purpose;
+        $this->presentation = self::PRESENTATION[$purpose] ?? null;
+    }
+
+    /** Include the selected guidance in the template identity before argument substitution. */
+    public static function withPresentation(string $template, string $purpose): string
+    {
+        $presentation = self::PRESENTATION[$purpose] ?? null;
+        if ($presentation === null) {
+            return $template;
+        }
+
+        return $template . "\n\nPresentation when useful and permitted by the output contract: " . $presentation['hint']
+            . "\nIllustration only: " . $presentation['example'];
     }
 
     /**

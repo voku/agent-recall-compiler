@@ -13,6 +13,17 @@ The caller selects prompt requests. The compiler validates and resolves the sele
 
 Recall ships its first-party tool-coupled recipe catalog beside the consumer skill at `resources/skills/agent-recall-consumer/operating-prompts.json`. Installed Composer consumers can reference `vendor/voku/agent-recall-compiler/resources/skills/agent-recall-consumer/operating-prompts.json`. Bundling that catalog does not make selection implicit: callers still select recipe IDs and supply every required argument explicitly.
 
+## Presentation by purpose
+
+Read `OperatingPromptRecipe::$presentation` for the selected purpose’s hint and
+example. The catalog includes that pair once in the template before hashing
+and substitution. Preview and compilation therefore share an identity. A
+recipe with unspecified purpose keeps its original template and digest.
+
+The example illustrates presentation only. The receiving tool’s output
+contract takes precedence. Examples supply no task evidence or permission.
+Hosts should render the preview as supplied and avoid appending the hint again.
+
 ## Optional bounded-choice candidate selection (since 0.26.0)
 
 When a host already has a **source-verified, ordered set of recipe candidates**, it may use Recall's read-only PHP contract to construct a *selection prompt* and validate the model's response. This does not invoke an LLM or automatically select or execute a recipe.

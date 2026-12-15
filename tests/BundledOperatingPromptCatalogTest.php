@@ -87,6 +87,9 @@ final class BundledOperatingPromptCatalogTest extends TestCase
         self::assertStringContainsString('### adversarial-review (L2)', $system);
         self::assertStringContainsString('distinct plausible failure-mode hypotheses or attack scenarios', $system);
         self::assertStringContainsString('Do not manufacture defects merely to satisfy the numeric floor', $system);
+        self::assertStringContainsString('Ground each finding in a location, consequence and fix.', $system);
+        self::assertStringContainsString('Illustration only: Cache.php:42:', $system);
+        self::assertStringNotContainsString('Use a checklist of verifiable steps.', $system);
         self::assertStringContainsString('CLEAN remains valid', $system);
     }
 
