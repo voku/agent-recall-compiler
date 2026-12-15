@@ -5,6 +5,7 @@ declare(strict_types=1);
 namespace voku\AgentRecallCompiler\Tests;
 
 use PHPUnit\Framework\TestCase;
+use voku\AgentRecallCompiler\BundledOperatingPromptManifest;
 use voku\AgentRecallCompiler\OperatingPromptArgument;
 use voku\AgentRecallCompiler\OperatingPromptCatalog;
 use voku\AgentRecallCompiler\OperatingPromptRecipe;
@@ -36,6 +37,38 @@ final class OperatingPromptCatalogApiTest extends TestCase
         self::assertSame('minimum_findings', $recipe->arguments[0]->name);
         self::assertSame(OperatingPromptArgument::TYPE_INTEGER, $recipe->arguments[0]->type);
         self::assertSame(1, $recipe->arguments[0]->minimum);
+    }
+
+    public function testOnlyTheSelectedPurposeContributesToRenderingAndIdentity(): void
+    {
+        $path = BundledOperatingPromptManifest::consumer();
+        $bundled = OperatingPromptCatalog::bundled();
+        $provider = new OperatingPromptCatalog([$path]);
+        $prompts = json_decode((string) file_get_contents($path), true, 512, JSON_THROW_ON_ERROR)['prompts'];
+        $templates = array_column($prompts, 'template', 'id');
+        $seen = [];
+        foreach ($bundled->recipes() as $recipe) {
+            $presentation = $recipe->presentation;
+            self::assertNotNull($presentation);
+            $seen[$recipe->purpose] = $presentation['example'];
+            $arguments = [];
+            foreach ($recipe->arguments as $argument) {
+                $arguments[$argument->name] = $argument->examples[0];
+            }
+            $request = new OperatingPromptRequest($recipe->id, $arguments);
+            $preview = $bundled->preview($request);
+            self::assertNotNull($preview->content);
+            $suffix = "\n\nPresentation when useful and permitted by the output contract: " . $presentation['hint']
+                . "\nIllustration only: " . $presentation['example'];
+            self::assertStringEndsWith($suffix, $preview->content);
+            self::assertSame(1, substr_count($preview->content, 'Illustration only: '));
+            self::assertSame(hash('sha256', trim($templates[$recipe->id]) . $suffix), $preview->templateSha256);
+            self::assertSame($preview->content, $provider->preview($request)->content);
+            self::assertSame($preview->templateSha256, $provider->recipe($recipe->id)->templateSha256);
+        }
+        self::assertCount(8, array_unique($seen));
+        self::assertStringContainsString('[ ]', $seen['plan'] ?? '');
+        self::assertStringContainsString('Blocked', $seen['report'] ?? '');
     }
 
     public function testRecipeRejectsInvalidRuntimeAliasAndIntentLists(): void
@@ -147,9 +180,12 @@ final class OperatingPromptCatalogApiTest extends TestCase
         ], JSON_PRETTY_PRINT | JSON_THROW_ON_ERROR)));
 
         try {
-            $catalog = new OperatingPromptCatalog([$manifest]);
+            $catalog = new OperatingPromptCatalog([$manifest, BundledOperatingPromptManifest::consumer()]);
             $recipe = $catalog->recipe('legacy-prompt');
             self::assertSame(OperatingPromptRecipe::PURPOSE_UNSPECIFIED, $recipe->purpose);
+            self::assertNull($recipe->presentation);
+            self::assertSame(hash('sha256', 'Run {{count}} checks.'), $recipe->templateSha256);
+            self::assertSame('Run 2 checks.', $catalog->preview(new OperatingPromptRequest('legacy-prompt', ['count' => 2]))->content);
             self::assertSame(OperatingPromptArgument::TYPE_SCALAR, $recipe->arguments[0]->type);
             self::assertTrue($catalog->preview(new OperatingPromptRequest('legacy-prompt', ['count' => 2]))->validation->valid);
             self::assertTrue($catalog->preview(new OperatingPromptRequest('legacy-prompt', ['count' => 'two']))->validation->valid);
