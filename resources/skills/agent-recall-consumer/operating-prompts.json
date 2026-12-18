@@ -2,6 +2,11 @@
   "schema_version": "1.0",
   "prompts": [
     {
+      "id": "acceptance-criteria",
+      "level": 1,
+      "template": "Write each acceptance criterion so that a reviewer who knows only the criterion and the change can decide it: name the observable (an output, a file, a command result or a recorded state) and what it is compared with. A reviewer applies a criterion literally to everything it covers, so bound its reach to what this change touches. A claim over all text, every case or the whole repository, such as 'the documentation is consistent' or 'nothing else changes', makes every unrelated sentence a possible blocking finding and costs rework rounds the change did not need. State a condition by its cases instead of an adjective: 'after outcome A or B: X; in every other case: Y', not 'handles repeated runs correctly'. Claim only what the named evidence can show; when evidence was imported and not observed in this run, the criterion says so instead of asserting the observation. When a review or a clarification shows that a criterion reaches further than intended, change that criterion alone with the smallest wording that makes it decidable, state what it no longer claims, and keep the Goal, the scope and the other criteria unchanged. A changed criterion is a new revision for whoever approved the old one, never a reinterpretation of the approved text."
+    },
+    {
       "id": "adversarial-review",
       "level": 2,
       "template": "Create a project-specific review prompt that treats the current implementation as a first draft. Require at least {{minimum_failure_modes}} distinct plausible failure-mode hypotheses or attack scenarios to be investigated, plus the design assumption most likely to be wrong. Ground the review in the actual changed files, contracts, callers, tests, runtime boundaries, and repository-specific validation already present in recall context. For every attempted failure mode, require an exact trigger scenario and confirming or disproving evidence. A hypothesis disproved by evidence is a successful falsification attempt, not a finding. Do not manufacture defects merely to satisfy the numeric floor; CLEAN remains valid when the required adversarial probes were performed and no evidence-backed defect remains."
