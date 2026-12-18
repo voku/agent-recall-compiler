@@ -11,6 +11,9 @@ use RuntimeException;
 
 final class EventHistoryWriter
 {
+    /** Alternatives per candidate pattern, so one pattern stays far below PCRE's compiled-size limit. */
+    private const int NEEDLES_PER_PATTERN = 128;
+
     public function __construct(
         private readonly RedactionGuard $redactionGuard = new RedactionGuard(),
     ) {
@@ -89,15 +92,16 @@ final class EventHistoryWriter
         }
 
         // Only a line that names one of the batch's ids or compilations can conflict with it.
+        // A list of strings, not array keys: PHP turns a numeric-string key into an int.
         $needles = [];
         foreach ($events as $event) {
-            $needles[$event->id] = true;
-            $needles[$event->compilationId] = true;
+            $needles[] = $event->id;
+            $needles[] = $event->compilationId;
         }
 
         $existingIds = [];
         $existingCompilationSubjects = [];
-        foreach ($this->records($path, array_keys($needles)) as $record) {
+        foreach ($this->records($path, array_values(array_unique($needles))) as $record) {
             $id = $record['id'] ?? null;
             if (is_string($id) && $id !== '') {
                 $existingIds[$id] = true;
@@ -223,9 +227,30 @@ final class EventHistoryWriter
     private function appendLines(string $path, array $lines): void
     {
         $payload = implode("\n", $lines) . "\n";
+        // An unrelated malformed last line may lack its newline; never glue the first new event onto it.
+        // A rollback cuts the file back to its earlier size, which removes this separator too.
+        if (!$this->endsWithNewlineOrIsEmpty($path)) {
+            $payload = "\n" . $payload;
+        }
         if (file_put_contents($path, $payload, FILE_APPEND) === false) {
             throw new RuntimeException('failed to append event history: ' . $path);
         }
+    }
+
+    private function endsWithNewlineOrIsEmpty(string $path): bool
+    {
+        clearstatcache(true, $path);
+        if (!is_file($path) || filesize($path) === 0) {
+            return true;
+        }
+        $handle = fopen($path, 'rb');
+        if ($handle === false || fseek($handle, -1, SEEK_END) !== 0) {
+            throw new RuntimeException('cannot read the end of event history before append: ' . $path);
+        }
+        $last = fread($handle, 1);
+        fclose($handle);
+
+        return $last === "\n";
     }
 
     /**
@@ -248,7 +273,16 @@ final class EventHistoryWriter
             $alternatives[preg_quote($needle, '/')] = true;
             $alternatives[preg_quote(str_replace('/', '\\/', $needle), '/')] = true;
         }
-        $candidate = '/' . implode('|', array_keys($alternatives)) . '/';
+        // Bounded patterns, each compiled once before the scan: an oversized or failing pattern must stop
+        // the append, because treating it as "no candidate" would skip the duplicate checks.
+        $patterns = [];
+        foreach (array_chunk(array_map('strval', array_keys($alternatives)), self::NEEDLES_PER_PATTERN) as $chunk) {
+            $pattern = '/' . implode('|', $chunk) . '/';
+            if (@preg_match($pattern, '') === false) {
+                throw new RuntimeException('cannot scan event history ' . $path . ': ' . (error_get_last()['message'] ?? preg_last_error_msg()));
+            }
+            $patterns[] = $pattern;
+        }
         $handle = fopen($path, 'rb');
         if ($handle === false) {
             throw new RuntimeException('cannot read event history: ' . $path);
@@ -258,7 +292,7 @@ final class EventHistoryWriter
             $index = 0;
             while (($line = fgets($handle)) !== false) {
                 ++$index;
-                if (preg_match($candidate, $line) !== 1 || trim($line) === '') {
+                if (trim($line) === '' || !$this->isCandidate($patterns, $line, $path, $index)) {
                     continue;
                 }
                 try {
@@ -282,5 +316,21 @@ final class EventHistoryWriter
         } finally {
             fclose($handle);
         }
+    }
+
+    /** @param list<string> $patterns */
+    private function isCandidate(array $patterns, string $line, string $path, int $index): bool
+    {
+        foreach ($patterns as $pattern) {
+            $matched = preg_match($pattern, $line);
+            if ($matched === false) {
+                throw new RuntimeException(sprintf('cannot scan event history %s:%d: %s', $path, $index, preg_last_error_msg()));
+            }
+            if ($matched === 1) {
+                return true;
+            }
+        }
+
+        return false;
     }
 }

@@ -90,6 +90,54 @@ final class EventHistoryWriterTest extends TestCase
         (new EventHistoryWriter())->append($this->root, [$this->selection('recall-selection.2026-06-18.002', 'compilation.b', 'g-1')], []);
     }
 
+    public function testAppendRejectsADuplicateWithANumericCompilationId(): void
+    {
+        $this->writeSelections([$this->selection('recall-selection.2026-06-18.001', '42', 'g-1')]);
+
+        $this->expectException(RuntimeException::class);
+        $this->expectExceptionMessage('duplicate selection event for compilation 42 and subject g-1');
+
+        (new EventHistoryWriter())->append($this->root, [$this->selection('recall-selection.2026-06-18.002', '42', 'g-1')], []);
+    }
+
+    public function testAppendFindsADuplicateBeyondOnePatternsWorthOfNeedles(): void
+    {
+        // Thousands of needles do not fit one regular expression; the scan must still see the conflict.
+        $this->writeSelections([$this->selection('recall-selection.2026-06-17.001', 'compilation.c2999', 'g-1')]);
+        $batch = [];
+        for ($i = 0; $i < 3000; ++$i) {
+            $batch[] = $this->selection(sprintf('recall-selection.2026-06-18.%04d', $i), 'compilation.c' . $i, 'g-1');
+        }
+
+        $this->expectException(RuntimeException::class);
+        $this->expectExceptionMessage('duplicate selection event for compilation compilation.c2999 and subject g-1');
+
+        (new EventHistoryWriter())->append($this->root, $batch, []);
+    }
+
+    public function testAppendStartsANewLineAfterAMalformedTailWithoutNewline(): void
+    {
+        file_put_contents($this->selectionPath(), '{not json from another compilation');
+
+        (new EventHistoryWriter())->append($this->root, [$this->selection('recall-selection.2026-06-18.001', 'compilation.a', 'g-1')], []);
+        (new EventHistoryWriter())->append($this->root, [$this->selection('recall-selection.2026-06-18.002', 'compilation.a', 'g-2')], []);
+
+        $lines = file($this->selectionPath(), FILE_IGNORE_NEW_LINES) ?: [];
+        self::assertCount(3, $lines);
+        self::assertSame('{not json from another compilation', $lines[0]);
+        self::assertSame('recall-selection.2026-06-18.001', json_decode($lines[1], true, 512, JSON_THROW_ON_ERROR)['id']);
+        self::assertSame('recall-selection.2026-06-18.002', json_decode($lines[2], true, 512, JSON_THROW_ON_ERROR)['id']);
+    }
+
+    public function testFailedAppendAfterAMalformedTailRemovesTheAddedNewline(): void
+    {
+        file_put_contents($this->selectionPath(), '{not json from another compilation');
+
+        $this->appendWithUnwritableOutcomes();
+
+        self::assertSame('{not json from another compilation', file_get_contents($this->selectionPath()));
+    }
+
     public function testFailedAppendCutsAnExistingFileBackToItsPreviousBytes(): void
     {
         $this->writeSelections([$this->selection('recall-selection.2026-06-18.001', 'compilation.a', 'g-1')]);
