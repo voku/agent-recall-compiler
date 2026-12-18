@@ -219,7 +219,7 @@ The generated draft starts with an empty `guidance_outcomes` list. Add a row onl
 
 For `helpful`, `irrelevant`, or `harmful`, a non-empty justification comment is required. `helpful` and `harmful` also require `applied=true`, and `helpful` requires decision-time `attribution` (`seen_before_decision`, `also_prescribed_by`; see [guidance-events.md](guidance-events.md)). Selection only proves that guidance entered the selected set; it does not prove model access, application, or usefulness.
 
-The command appends immutable selection events to `history/recall-selections.jsonl`, finalized guidance outcomes to `history/outcomes.jsonl`, and selected operating-prompt outcomes to `history/operating-prompt-outcomes.jsonl`. These are durable evidence events, not automatic durable-guidance promotion or retirement decisions.
+The command appends immutable selection events to `history/recall-selections.jsonl` (one compilation record per compilation), finalized guidance outcomes to `history/outcomes.jsonl`, and selected operating-prompt outcomes to `history/operating-prompt-outcomes.jsonl`. These are durable evidence events, not automatic durable-guidance promotion or retirement decisions.
 
 See [Guidance event history](guidance-events.md) for event shape, withholding semantics, and retry behavior.
 

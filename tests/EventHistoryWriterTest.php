@@ -7,12 +7,15 @@ namespace voku\AgentRecallCompiler\Tests;
 use DateTimeImmutable;
 use PHPUnit\Framework\TestCase;
 use RuntimeException;
+use voku\AgentLearning\RecallCompilationRecord;
+use voku\AgentLearning\RecallSelectionEventRepository;
 use voku\AgentRecallCompiler\EventHistoryWriter;
 use voku\AgentRecallCompiler\ExclusionReason;
 use voku\AgentRecallCompiler\GuidanceOutcomeEvent;
 use voku\AgentRecallCompiler\GuidanceType;
 use voku\AgentRecallCompiler\OutcomeValue;
 use voku\AgentRecallCompiler\RecallSelectionEvent;
+use voku\AgentRecallCompiler\SelectionReason;
 
 final class EventHistoryWriterTest extends TestCase
 {
@@ -50,6 +53,82 @@ final class EventHistoryWriterTest extends TestCase
             'recall-selection.' . $today . '.012',
             (new EventHistoryWriter())->nextEventId($this->root, 'recall-selections.jsonl', 'recall-selection'),
         );
+    }
+
+    public function testAppendWritesOneRecordPerCompilationThatGivesBackEveryEvent(): void
+    {
+        $selected = new RecallSelectionEvent(
+            'recall-selection.2026-06-18.001', 'compilation.a', 'TASK-1', 'g-1', GuidanceType::SKILL, true, true,
+            SelectionReason::SCOPE_OVERLAP, null, ['src/A.php'], '2026-06-18T10:00:00+00:00', 'not judged in this task',
+        );
+        $batch = [
+            $selected,
+            $this->selection('recall-selection.2026-06-18.002', 'compilation.a', 'g-2'),
+            $this->selection('recall-selection.2026-06-18.003', 'compilation.a', 'g-3'),
+            $this->selection('recall-selection.2026-06-18.004', 'compilation.b', 'g-2'),
+        ];
+
+        (new EventHistoryWriter())->append($this->root, $batch, []);
+
+        $lines = file($this->selectionPath(), FILE_IGNORE_NEW_LINES) ?: [];
+        self::assertCount(2, $lines, 'One line per compilation.');
+        $record = json_decode($lines[0], true, 512, JSON_THROW_ON_ERROR);
+        self::assertSame('2.0', $record['schema_version']);
+        self::assertSame(
+            ['no_scope_overlap' => ['memory' => ['g-2' => 'recall-selection.2026-06-18.002', 'g-3' => 'recall-selection.2026-06-18.003']]],
+            $record['excluded'],
+        );
+        self::assertSame(['recall-selection.2026-06-18.001'], array_column($record['selections'], 'id'));
+
+        $written = [...$this->eventsOn($lines[0]), ...$this->eventsOn($lines[1])];
+        self::assertEqualsCanonicalizing(array_map(static fn (RecallSelectionEvent $event): array => $event->toArray(), $batch), $written);
+        $loaded = (new RecallSelectionEventRepository())->load($this->root);
+        self::assertSame(array_map(static fn (RecallSelectionEvent $event): string => $event->id, $batch), array_map(static fn ($event): string => $event->id, $loaded), 'agent-learning reads the same events.');
+    }
+
+    public function testNextEventIdSeesTodaysIdsInsideACompilationRecord(): void
+    {
+        $today = (new DateTimeImmutable('now'))->format('Y-m-d');
+        $this->writeSelections([$this->selection('recall-selection.' . $today . '.002', 'compilation.old', 'g-1')]);
+        (new EventHistoryWriter())->append($this->root, [
+            $this->selection('recall-selection.' . $today . '.007', 'compilation.a', 'g-1'),
+            $this->selection('recall-selection.' . $today . '.009', 'compilation.a', 'g-2'),
+        ], []);
+
+        self::assertSame(
+            'recall-selection.' . $today . '.010',
+            (new EventHistoryWriter())->nextEventId($this->root, 'recall-selections.jsonl', 'recall-selection'),
+        );
+    }
+
+    public function testAppendRejectsAnEventAlreadyInsideACompilationRecord(): void
+    {
+        (new EventHistoryWriter())->append($this->root, [
+            $this->selection('recall-selection.2026-06-18.001', 'compilation.a', 'g-1'),
+            $this->selection('recall-selection.2026-06-18.002', 'compilation.a', 'g-2'),
+        ], []);
+
+        try {
+            (new EventHistoryWriter())->append($this->root, [$this->selection('recall-selection.2026-06-18.002', 'compilation.b', 'g-1')], []);
+            self::fail('An id inside a compilation record is taken.');
+        } catch (RuntimeException $exception) {
+            self::assertSame('duplicate selection event id: recall-selection.2026-06-18.002', $exception->getMessage());
+        }
+
+        $this->expectException(RuntimeException::class);
+        $this->expectExceptionMessage('duplicate selection event for compilation compilation.a and subject g-2');
+
+        (new EventHistoryWriter())->append($this->root, [$this->selection('recall-selection.2026-06-18.003', 'compilation.a', 'g-2')], []);
+    }
+
+    public function testAppendRejectsAnInvalidCompilationRecordItHasToCheck(): void
+    {
+        file_put_contents($this->selectionPath(), json_encode(['schema_version' => '2.0', 'record_type' => 'recall-compilation', 'compilation_id' => 'compilation.a'], JSON_THROW_ON_ERROR) . "\n");
+
+        $this->expectException(RuntimeException::class);
+        $this->expectExceptionMessage('recall compilation requires string field: task_id');
+
+        (new EventHistoryWriter())->append($this->root, [$this->selection('recall-selection.2026-06-18.001', 'compilation.a', 'g-1')], []);
     }
 
     public function testAppendRejectsAnIdAlreadyInTheHistory(): void
@@ -125,8 +204,8 @@ final class EventHistoryWriterTest extends TestCase
         $lines = file($this->selectionPath(), FILE_IGNORE_NEW_LINES) ?: [];
         self::assertCount(3, $lines);
         self::assertSame('{not json from another compilation', $lines[0]);
-        self::assertSame('recall-selection.2026-06-18.001', json_decode($lines[1], true, 512, JSON_THROW_ON_ERROR)['id']);
-        self::assertSame('recall-selection.2026-06-18.002', json_decode($lines[2], true, 512, JSON_THROW_ON_ERROR)['id']);
+        self::assertSame(['recall-selection.2026-06-18.001'], array_column($this->eventsOn($lines[1]), 'id'));
+        self::assertSame(['recall-selection.2026-06-18.002'], array_column($this->eventsOn($lines[2]), 'id'));
     }
 
     public function testFailedAppendAfterAMalformedTailRemovesTheAddedNewline(): void
@@ -199,6 +278,17 @@ final class EventHistoryWriterTest extends TestCase
             ['src/A.php'],
             '2026-06-18T10:00:00+00:00',
         );
+    }
+
+    /** @return list<array<string, mixed>> */
+    private function eventsOn(string $line): array
+    {
+        $record = json_decode($line, true, 512, JSON_THROW_ON_ERROR);
+        self::assertIsArray($record);
+        self::assertTrue(RecallCompilationRecord::isCompilation($record));
+
+        /** @var array<string, mixed> $record */
+        return RecallCompilationRecord::expand($record, $this->selectionPath(), null);
     }
 
     private function selectionPath(): string

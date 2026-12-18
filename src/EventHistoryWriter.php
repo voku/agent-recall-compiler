@@ -8,6 +8,7 @@ use DateTimeImmutable;
 use DateTimeInterface;
 use JsonException;
 use RuntimeException;
+use voku\AgentLearning\RecallCompilationRecord;
 
 final class EventHistoryWriter
 {
@@ -51,7 +52,7 @@ final class EventHistoryWriter
             $this->assertAppendIsUnique($operatingPromptOutcomePath, $operatingPromptOutcomeEvents, 'operating prompt outcome');
             $this->appendRollbackSafe(
                 $selectionPath,
-                $this->encodeLines($selectionEvents, $selectionPath),
+                $this->encodeCompilations($selectionEvents, $selectionPath),
                 $outcomePath,
                 $this->encodeLines($outcomeEvents, $outcomePath),
                 $operatingPromptOutcomePath,
@@ -136,7 +137,31 @@ final class EventHistoryWriter
     }
 
     /**
-     * @param list<RecallSelectionEvent>|list<GuidanceOutcomeEvent>|list<OperatingPromptOutcomeEvent> $events
+     * One schema 2.0 line per compilation of the batch: its shared data once, selected guidance in full,
+     * excluded guidance as guidance ID to event ID. agent-learning owns that record's shape and reads
+     * it back as the events it stands for.
+     *
+     * @param list<RecallSelectionEvent> $events
+     * @return list<string>
+     */
+    private function encodeCompilations(array $events, string $path): array
+    {
+        $compilations = [];
+        foreach ($events as $event) {
+            $data = $event->toArray();
+            $this->redactionGuard->assertSafe($data, $path, null, $event->id);
+            $compilations[$event->compilationId . "\0" . $event->taskId][] = $data;
+        }
+        $lines = [];
+        foreach ($compilations as $compilation) {
+            $lines[] = json_encode(RecallCompilationRecord::fromEvents($compilation), JSON_UNESCAPED_SLASHES | JSON_UNESCAPED_UNICODE | JSON_THROW_ON_ERROR);
+        }
+
+        return $lines;
+    }
+
+    /**
+     * @param list<GuidanceOutcomeEvent>|list<OperatingPromptOutcomeEvent> $events
      * @return list<string>
      */
     private function encodeLines(array $events, string $path): array
@@ -254,7 +279,7 @@ final class EventHistoryWriter
     }
 
     /**
-     * Decode the records on the lines that contain one of the needles.
+     * Decode the events on the lines that contain one of the needles; a compilation record gives its events.
      *
      * The file is streamed and only candidate lines are decoded, so the cost of an
      * append does not grow with the decoding of the whole history. A needle is
@@ -303,15 +328,22 @@ final class EventHistoryWriter
                 if (!is_array($record)) {
                     throw new RuntimeException(sprintf('JSONL record must be an object in %s:%d', $path, $index));
                 }
-                if (($record['schema_version'] ?? '1.0') !== '1.0') {
+                /** @var array<string, mixed> $record */
+                if (RecallCompilationRecord::isCompilation($record)) {
+                    // A compilation record stands for several events; each is checked as if it had its own line.
+                    $events = RecallCompilationRecord::expand($record, $path, $index);
+                } elseif (($record['schema_version'] ?? '1.0') === '1.0') {
+                    $events = [$record];
+                } else {
                     throw new RuntimeException(sprintf('unsupported event schema version in %s:%d', $path, $index));
                 }
-                $recordedAt = $record['recorded_at'] ?? $record['created_at'] ?? null;
-                if (is_string($recordedAt) && DateTimeImmutable::createFromFormat(DateTimeInterface::ATOM, $recordedAt) === false) {
-                    throw new RuntimeException(sprintf('malformed event timestamp in %s:%d', $path, $index));
+                foreach ($events as $event) {
+                    $recordedAt = $event['recorded_at'] ?? $event['created_at'] ?? null;
+                    if (is_string($recordedAt) && DateTimeImmutable::createFromFormat(DateTimeInterface::ATOM, $recordedAt) === false) {
+                        throw new RuntimeException(sprintf('malformed event timestamp in %s:%d', $path, $index));
+                    }
+                    yield $event;
                 }
-                /** @var array<string, mixed> $record */
-                yield $record;
             }
         } finally {
             fclose($handle);
