@@ -6,6 +6,8 @@ The format follows Keep a Changelog, and this project uses semantic versioning w
 
 ## [Unreleased]
 
+## [0.30.0] - 2026-12-18
+
 ### Changed
 
 - `log-outcome` writes one schema 2.0 `recall-compilation` line per compilation to `history/recall-selections.jsonl` instead of one line per selection event (voku/agent-learning#260). The line stores the compilation's shared data once, its selected guidance in full, and its excluded guidance as guidance ID to event ID, grouped by exclusion reason and guidance type. Every selection event keeps its ID. `nextEventId()` and the duplicate checks see the events inside such a line, so a history that `agent-learning history-compact` rewrote keeps working. Requires `voku/agent-learning ^0.27.0`, which owns the record and reads both shapes.
