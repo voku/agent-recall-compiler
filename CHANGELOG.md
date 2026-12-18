@@ -6,6 +6,8 @@ The format follows Keep a Changelog, and this project uses semantic versioning w
 
 ## [Unreleased]
 
+## [0.29.36] - 2026-12-18
+
 ### Changed
 
 - The Composer dist archive no longer ships development-only files: `.claude/`, `.release/`, `AGENTS.md`, `CODE_OF_CONDUCT.md`, `CONTRIBUTING.md`, `SECURITY.md`, `Makefile`, `renovate.json`, `docs/`, `examples/` and `tools/`. `src/`, `bin/`, `resources/` (bundled skills and operating-prompt catalog), `README.md`, `CHANGELOG.md`, `UPGRADING.md` and `LICENSE` still ship. No command, API or schema changes.
