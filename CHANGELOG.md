@@ -6,6 +6,10 @@ The format follows Keep a Changelog, and this project uses semantic versioning w
 
 ## [Unreleased]
 
+### Changed
+
+- Recording a Recall outcome no longer decodes the whole event history. `EventHistoryWriter` streams `recall-selections.jsonl`, `outcomes.jsonl` and `operating-prompt-outcomes.jsonl` and decodes only the lines that name an id or compilation of the batch (or, for `nextEventId()`, today's id prefix); a failed append is undone by truncating each file to its previous length instead of rewriting a full in-memory copy, and a history file that the failed append created is removed instead of being left empty. On a synthetic 21 MB / 13,400-line selection history, `nextEventId()` + one 46-event append went from ~230 ms to ~26 ms. A malformed line is still rejected when it could conflict with the batch; checking the integrity of the whole history is left to agent-learning's `validate` (voku/agent-recall-compiler#372).
+
 ## [0.29.36] - 2026-12-18
 
 ### Changed
