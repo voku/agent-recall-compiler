@@ -11,6 +11,9 @@ use RuntimeException;
 
 final class EventHistoryWriter
 {
+    /** Alternatives per candidate pattern, so one pattern stays far below PCRE's compiled-size limit. */
+    private const int NEEDLES_PER_PATTERN = 128;
+
     public function __construct(
         private readonly RedactionGuard $redactionGuard = new RedactionGuard(),
     ) {
@@ -65,7 +68,7 @@ final class EventHistoryWriter
         $path = $root . '/history/' . $fileName;
         $datePrefix = $prefix . '.' . (new DateTimeImmutable('now'))->format('Y-m-d') . '.';
         $max = 0;
-        foreach ($this->records($path) as $record) {
+        foreach ($this->records($path, [$datePrefix]) as $record) {
             $id = $record['id'] ?? null;
             if (!is_string($id) || !str_starts_with($id, $datePrefix)) {
                 continue;
@@ -84,9 +87,21 @@ final class EventHistoryWriter
      */
     private function assertAppendIsUnique(string $path, array $events, string $type): void
     {
+        if ($events === []) {
+            return;
+        }
+
+        // Only a line that names one of the batch's ids or compilations can conflict with it.
+        // A list of strings, not array keys: PHP turns a numeric-string key into an int.
+        $needles = [];
+        foreach ($events as $event) {
+            $needles[] = $event->id;
+            $needles[] = $event->compilationId;
+        }
+
         $existingIds = [];
         $existingCompilationSubjects = [];
-        foreach ($this->records($path) as $record) {
+        foreach ($this->records($path, array_values(array_unique($needles))) as $record) {
             $id = $record['id'] ?? null;
             if (is_string($id) && $id !== '') {
                 $existingIds[$id] = true;
@@ -149,12 +164,12 @@ final class EventHistoryWriter
         string $operatingPromptOutcomePath,
         array $operatingPromptOutcomeLines,
     ): void {
-        $selectionOriginal = is_file($selectionPath) ? file_get_contents($selectionPath) : '';
-        $outcomeOriginal = is_file($outcomePath) ? file_get_contents($outcomePath) : '';
-        $operatingPromptOutcomeOriginal = is_file($operatingPromptOutcomePath) ? file_get_contents($operatingPromptOutcomePath) : '';
-        if ($selectionOriginal === false || $outcomeOriginal === false || $operatingPromptOutcomeOriginal === false) {
-            throw new RuntimeException('cannot read existing event history before append');
-        }
+        // Remember each file's length, not its content: a failed append is undone by cutting the file back.
+        $originalSizes = [
+            $selectionPath => $this->sizeBeforeAppend($selectionPath),
+            $outcomePath => $this->sizeBeforeAppend($outcomePath),
+            $operatingPromptOutcomePath => $this->sizeBeforeAppend($operatingPromptOutcomePath),
+        ];
 
         try {
             if ($selectionLines !== []) {
@@ -167,10 +182,44 @@ final class EventHistoryWriter
                 $this->appendLines($operatingPromptOutcomePath, $operatingPromptOutcomeLines);
             }
         } catch (\Throwable $throwable) {
-            file_put_contents($selectionPath, $selectionOriginal);
-            file_put_contents($outcomePath, $outcomeOriginal);
-            file_put_contents($operatingPromptOutcomePath, $operatingPromptOutcomeOriginal);
+            foreach ($originalSizes as $path => $size) {
+                $this->restoreSize($path, $size);
+            }
             throw $throwable;
+        }
+    }
+
+    /** @return int<0, max>|null the file's size, or null when it does not exist yet */
+    private function sizeBeforeAppend(string $path): ?int
+    {
+        clearstatcache(true, $path);
+        if (!is_file($path)) {
+            return null;
+        }
+        $size = filesize($path);
+        if ($size === false) {
+            throw new RuntimeException('cannot read existing event history before append: ' . $path);
+        }
+
+        return $size;
+    }
+
+    /** @param int<0, max>|null $size */
+    private function restoreSize(string $path, ?int $size): void
+    {
+        clearstatcache(true, $path);
+        if (!is_file($path)) {
+            return;
+        }
+        if ($size === null) {
+            @unlink($path);
+
+            return;
+        }
+        $handle = @fopen($path, 'r+');
+        if ($handle !== false) {
+            ftruncate($handle, $size);
+            fclose($handle);
         }
     }
 
@@ -178,46 +227,110 @@ final class EventHistoryWriter
     private function appendLines(string $path, array $lines): void
     {
         $payload = implode("\n", $lines) . "\n";
+        // An unrelated malformed last line may lack its newline; never glue the first new event onto it.
+        // A rollback cuts the file back to its earlier size, which removes this separator too.
+        if (!$this->endsWithNewlineOrIsEmpty($path)) {
+            $payload = "\n" . $payload;
+        }
         if (file_put_contents($path, $payload, FILE_APPEND) === false) {
             throw new RuntimeException('failed to append event history: ' . $path);
         }
     }
 
-    /** @return list<array<string, mixed>> */
-    private function records(string $path): array
+    private function endsWithNewlineOrIsEmpty(string $path): bool
     {
-        if (!is_file($path)) {
-            return [];
+        clearstatcache(true, $path);
+        if (!is_file($path) || filesize($path) === 0) {
+            return true;
         }
-        $lines = file($path, FILE_IGNORE_NEW_LINES);
-        if ($lines === false) {
+        $handle = fopen($path, 'rb');
+        if ($handle === false || fseek($handle, -1, SEEK_END) !== 0) {
+            throw new RuntimeException('cannot read the end of event history before append: ' . $path);
+        }
+        $last = fread($handle, 1);
+        fclose($handle);
+
+        return $last === "\n";
+    }
+
+    /**
+     * Decode the records on the lines that contain one of the needles.
+     *
+     * The file is streamed and only candidate lines are decoded, so the cost of an
+     * append does not grow with the decoding of the whole history. A needle is
+     * matched both as written by this class and with JSON's escaped slashes.
+     *
+     * @param list<string> $needles
+     * @return \Generator<int, array<string, mixed>>
+     */
+    private function records(string $path, array $needles): \Generator
+    {
+        if ($needles === [] || !is_file($path)) {
+            return;
+        }
+        $alternatives = [];
+        foreach ($needles as $needle) {
+            $alternatives[preg_quote($needle, '/')] = true;
+            $alternatives[preg_quote(str_replace('/', '\\/', $needle), '/')] = true;
+        }
+        // Bounded patterns, each compiled once before the scan: an oversized or failing pattern must stop
+        // the append, because treating it as "no candidate" would skip the duplicate checks.
+        $patterns = [];
+        foreach (array_chunk(array_map('strval', array_keys($alternatives)), self::NEEDLES_PER_PATTERN) as $chunk) {
+            $pattern = '/' . implode('|', $chunk) . '/';
+            if (@preg_match($pattern, '') === false) {
+                throw new RuntimeException('cannot scan event history ' . $path . ': ' . (error_get_last()['message'] ?? preg_last_error_msg()));
+            }
+            $patterns[] = $pattern;
+        }
+        $handle = fopen($path, 'rb');
+        if ($handle === false) {
             throw new RuntimeException('cannot read event history: ' . $path);
         }
 
-        $records = [];
-        foreach ($lines as $index => $line) {
-            if (trim($line) === '') {
-                continue;
+        try {
+            $index = 0;
+            while (($line = fgets($handle)) !== false) {
+                ++$index;
+                if (trim($line) === '' || !$this->isCandidate($patterns, $line, $path, $index)) {
+                    continue;
+                }
+                try {
+                    $record = json_decode($line, true, 512, JSON_THROW_ON_ERROR);
+                } catch (JsonException $exception) {
+                    throw new RuntimeException(sprintf('malformed JSONL in %s:%d: %s', $path, $index, $exception->getMessage()));
+                }
+                if (!is_array($record)) {
+                    throw new RuntimeException(sprintf('JSONL record must be an object in %s:%d', $path, $index));
+                }
+                if (($record['schema_version'] ?? '1.0') !== '1.0') {
+                    throw new RuntimeException(sprintf('unsupported event schema version in %s:%d', $path, $index));
+                }
+                $recordedAt = $record['recorded_at'] ?? $record['created_at'] ?? null;
+                if (is_string($recordedAt) && DateTimeImmutable::createFromFormat(DateTimeInterface::ATOM, $recordedAt) === false) {
+                    throw new RuntimeException(sprintf('malformed event timestamp in %s:%d', $path, $index));
+                }
+                /** @var array<string, mixed> $record */
+                yield $record;
             }
-            try {
-                $record = json_decode($line, true, 512, JSON_THROW_ON_ERROR);
-            } catch (JsonException $exception) {
-                throw new RuntimeException(sprintf('malformed JSONL in %s:%d: %s', $path, $index + 1, $exception->getMessage()));
+        } finally {
+            fclose($handle);
+        }
+    }
+
+    /** @param list<string> $patterns */
+    private function isCandidate(array $patterns, string $line, string $path, int $index): bool
+    {
+        foreach ($patterns as $pattern) {
+            $matched = preg_match($pattern, $line);
+            if ($matched === false) {
+                throw new RuntimeException(sprintf('cannot scan event history %s:%d: %s', $path, $index, preg_last_error_msg()));
             }
-            if (!is_array($record)) {
-                throw new RuntimeException(sprintf('JSONL record must be an object in %s:%d', $path, $index + 1));
+            if ($matched === 1) {
+                return true;
             }
-            if (($record['schema_version'] ?? '1.0') !== '1.0') {
-                throw new RuntimeException(sprintf('unsupported event schema version in %s:%d', $path, $index + 1));
-            }
-            $recordedAt = $record['recorded_at'] ?? $record['created_at'] ?? null;
-            if (is_string($recordedAt) && DateTimeImmutable::createFromFormat(DateTimeInterface::ATOM, $recordedAt) === false) {
-                throw new RuntimeException(sprintf('malformed event timestamp in %s:%d', $path, $index + 1));
-            }
-            /** @var array<string, mixed> $record */
-            $records[] = $record;
         }
 
-        return $records;
+        return false;
     }
 }
