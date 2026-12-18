@@ -2,6 +2,23 @@
   "schema_version": "1.0",
   "recipes": [
     {
+      "id": "acceptance-criteria",
+      "title": "Write checkable acceptance criteria",
+      "description": "Write or narrow acceptance criteria so that a reviewer can decide each one from the change and the named evidence.",
+      "purpose": "plan",
+      "arguments": [],
+      "aliases": [
+        "acceptance criteria",
+        "checkable criteria",
+        "narrow a criterion",
+        "Abnahmekriterien"
+      ],
+      "intents": [
+        "write acceptance criteria a reviewer can decide from the change",
+        "narrow one acceptance criterion after a review or clarification"
+      ]
+    },
+    {
       "id": "adversarial-review",
       "title": "Adversarial review",
       "description": "Challenge an implementation with concrete failure-mode hypotheses.",

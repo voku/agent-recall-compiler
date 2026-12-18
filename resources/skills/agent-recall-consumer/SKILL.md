@@ -140,6 +140,10 @@ vendor/bin/agent-recall-compiler prompt next-step
 
 The prompt first checks the *actual* outcome and then distinguishes a still-authorized continuation from an alternate hypothesis, a blocked dependency, a candidate follow-up, or no useful next step. This is not an automatic workflow transition or permission to start new work. The consuming harness or `agent-loop` owns when to invoke it and whether any proposed action is approved. Use `future-work` for optional deepening after verified completion.
 
+## Acceptance Criteria
+
+Use the bundled `acceptance-criteria` L1 recipe when a task's acceptance criteria are written, or when a review or a clarification shows that one of them reaches further than intended. It needs no arguments and no existing task, so an embedding host can render it before a Contract exists with `OperatingPromptCatalog::bundled()->preview(new OperatingPromptRequest('acceptance-criteria'))`. The recipe shapes wording only: who approves a criterion, and whether a changed criterion needs a new approval, stays with the workflow owner.
+
 ## Handoff TODO Cards
 
 Use the bundled `todo-card-handoff` L2 recipe when validated follow-up work must be persisted for another coding agent that will not have the current chat, Session-private context, hidden reasoning, or prior-agent memory:
