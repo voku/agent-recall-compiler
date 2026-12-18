@@ -22,11 +22,13 @@ If omitted, the compiler generates a unique `compilation.<task>.<timestamp>.<ran
 
 ## Selection Events
 
-Finalized event drafts append evaluated guidance to `history/recall-selections.jsonl`:
+Finalized event drafts append evaluated guidance to `history/recall-selections.jsonl`, one line per compilation. Each evaluated guidance item is one selection event with its own ID; the line stores what the events share once, selected guidance in full, and excluded guidance as guidance ID to event ID, grouped by exclusion reason and guidance type:
 
 ```json
-{"schema_version":"1.0","id":"recall-selection.2026-06-18.001","compilation_id":"compilation.PROJECT-123.2026-06-18.001","task_id":"PROJECT-123","guidance_id":"skill.auth-context","guidance_type":"skill","eligible":true,"selected":true,"selection_reason":"scope_overlap","exclusion_reason":null,"task_files":["src/Auth/UserService.php"],"recorded_at":"2026-06-18T10:00:00+00:00"}
+{"schema_version":"2.0","record_type":"recall-compilation","compilation_id":"compilation.PROJECT-123.2026-06-18.001","task_id":"PROJECT-123","recorded_at":"2026-06-18T10:00:00+00:00","task_files":["src/Auth/UserService.php"],"selections":[{"id":"recall-selection.2026-06-18.001","guidance_id":"skill.auth-context","guidance_type":"skill","eligible":true,"selected":true,"selection_reason":"scope_overlap","exclusion_reason":null}],"excluded":{"no_scope_overlap":{"memory":{"proposal.2026-06-02.004":"recall-selection.2026-06-18.002"}}}}
 ```
+
+`voku/agent-learning` owns this record (`RecallCompilationRecord`, since 0.27.0) and reads it back as the schema 1.0 events it stands for. Older per-event lines stay valid, and `agent-learning history-compact` rewrites them into compilation records without losing an event.
 
 Selection means that deterministic Recall evaluation reached that guidance item and records whether it was selected. It does not prove model access, application, or usefulness.
 
@@ -85,7 +87,7 @@ The event-draft path appends:
 - finalized per-guidance outcomes to `history/outcomes.jsonl`;
 - selected operating-prompt outcomes to `history/operating-prompt-outcomes.jsonl` when such rows exist.
 
-All three histories use one event-history lock. Duplicate event IDs and duplicate `compilation_id + subject` pairs are rejected before append. The writer snapshots existing content and restores all affected files if a later append in the same batch fails, so a partial multi-file history update is not accepted as success.
+All three histories use one event-history lock. Duplicate event IDs and duplicate `compilation_id + subject` pairs are rejected before append, also against the events inside a compilation record. The writer snapshots existing content and restores all affected files if a later append in the same batch fails, so a partial multi-file history update is not accepted as success.
 
 The redaction guard also rejects secret-like event payloads before they are persisted.
 

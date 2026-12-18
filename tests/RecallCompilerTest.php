@@ -21,6 +21,7 @@ use voku\AgentRecallCompiler\RecallResult;
 use voku\AgentRecallCompiler\ConstraintManifest;
 use voku\AgentRecallCompiler\Compilation\FactResolver;
 use voku\AgentRecallCompiler\Provider\RecallFact;
+use voku\AgentLearning\RecallCompilationRecord;
 
 final class RecallCompilerTest extends TestCase
 {
@@ -1506,7 +1507,7 @@ final class RecallCompilerTest extends TestCase
         $result = (new OutcomeLogger())->log($this->root, $draftPath, 'Lars Moelleken', 'abc1234');
 
         self::assertSame('compilation.PROJECT-123.2026-06-18.001', $result);
-        $selectionEvents = $this->jsonlRecords($this->root . '/history/recall-selections.jsonl');
+        $selectionEvents = $this->selectionEvents();
         $outcomeEvents = $this->jsonlRecords($this->root . '/history/outcomes.jsonl');
 
         self::assertCount(1, $selectionEvents);
@@ -1680,7 +1681,7 @@ final class RecallCompilerTest extends TestCase
         $result = (new OutcomeLogger())->log($this->root, $draftPath, 'lars', 'commit_1');
 
         self::assertSame('compilation.PROJECT-123.2026-06-18.003', $result);
-        $selectionEvents = $this->jsonlRecords($this->root . '/history/recall-selections.jsonl');
+        $selectionEvents = $this->selectionEvents();
         $eventsById = array_column($selectionEvents, null, 'guidance_id');
 
         self::assertCount(2, $eventsById);
@@ -1750,7 +1751,7 @@ final class RecallCompilerTest extends TestCase
 
         (new OutcomeLogger())->log($this->root, $draftPath, 'lars', 'commit_1');
 
-        $selectionEvents = $this->jsonlRecords($this->root . '/history/recall-selections.jsonl');
+        $selectionEvents = $this->selectionEvents();
         self::assertCount(1, $selectionEvents);
         self::assertTrue($selectionEvents[0]['selected']);
         self::assertArrayNotHasKey('outcome_withheld_reason', array_filter($selectionEvents[0], static fn ($v) => $v !== null));
@@ -1774,7 +1775,7 @@ final class RecallCompilerTest extends TestCase
         $result = (new OutcomeLogger())->log($this->root, $draftPath, 'lars', 'commit_1');
 
         self::assertSame('compilation.PROJECT-123.2026-06-18.011', $result);
-        $selectionEvents = $this->jsonlRecords($this->root . '/history/recall-selections.jsonl');
+        $selectionEvents = $this->selectionEvents();
         self::assertCount(1, $selectionEvents);
         self::assertTrue($selectionEvents[0]['selected']);
         // The reason is durable: a downstream gate has to be able to tell a
@@ -2118,6 +2119,23 @@ final class RecallCompilerTest extends TestCase
         }
 
         return $draftPath;
+    }
+
+    /**
+     * The selection events the history stands for: each line holds one compilation record.
+     *
+     * @return list<array<string, mixed>>
+     */
+    private function selectionEvents(): array
+    {
+        $path = $this->root . '/history/recall-selections.jsonl';
+        $events = [];
+        foreach ($this->jsonlRecords($path) as $index => $record) {
+            self::assertTrue(RecallCompilationRecord::isCompilation($record), 'The writer stores one record per compilation.');
+            array_push($events, ...RecallCompilationRecord::expand($record, $path, $index + 1));
+        }
+
+        return $events;
     }
 
     /**
