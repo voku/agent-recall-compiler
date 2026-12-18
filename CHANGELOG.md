@@ -6,6 +6,8 @@ The format follows Keep a Changelog, and this project uses semantic versioning w
 
 ## [Unreleased]
 
+## [0.29.35] - 2026-12-18
+
 ### Added
 
 - The bundled operating-prompt catalog has an `acceptance-criteria` recipe (L1, purpose `plan`, no arguments, no task context required). It tells the planner to write each acceptance criterion so that a reviewer can decide it from the change and the named evidence: name the observable and what it is compared with, bound the criterion to what the change touches instead of claiming something over all text or every case, state a condition by its cases, and claim only what the evidence can show. For a criterion that a review or a clarification shows to be too wide, it asks for the smallest change to that criterion alone, as a new revision for the approver (voku/agent-loop#1868). The `agent-recall-consumer` skill names the recipe.
