@@ -41,6 +41,7 @@ vendor/bin/agent-recall-compiler compile \
 Briefing compiled successfully under: /path/to/project/.agent-loop/recall/DEMO-1/
 - compilation ID: compilation.DEMO-1.<timestamp>.<suffix>
 - system.md (selected guidance: 0, selected constraints: 0)
+- system.reviewer.md (reviewer rendering of the same compilation)
 - recall.bundle.json (canonical, replayable)
 - facts.json and selection-report.json
 - validation-plan.md
@@ -51,7 +52,7 @@ After implementation and validation, complete the draft and log it:
   <sha>: the commit the outcome describes, or working-tree
 ```
 
-Hand `system.md` and `validation-plan.md` to the coding agent. The briefing opens like this:
+Hand `system.md` and `validation-plan.md` to the coding agent. `system.reviewer.md` is a shorter rendering of the same compilation for a reader that judges the finished change; see [Reviewer briefing](docs/cli-reference.md#reviewer-briefing). The builder briefing opens like this:
 
 ```markdown
 # L2 Meta-Prompt Briefing for Task: DEMO-1

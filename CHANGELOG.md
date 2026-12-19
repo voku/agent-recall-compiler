@@ -6,6 +6,15 @@ The format follows Keep a Changelog, and this project uses semantic versioning w
 
 ## [Unreleased]
 
+### Added
+
+- Every compile also writes `system.reviewer.md`, a reviewer rendering of the same compile result for a reader that judges a finished change against the Contract (voku/agent-loop#1868, voku/agent-recall-compiler#377). It keeps the task, its criteria and everything binding unchanged and shortens only material that serves building: navigation facts, repository edit context and search candidates become one pointer line, each rendered Learning precedent becomes one entry (title, LearningNote id, why relevant, prior case guidance) with no precedent dropped, and Context Explain entries that are plain provenance of selected sources are counted. Its first lines say what it leaves out and where `system.md` and `selection-report.json` are. Read it with `CompiledRecallOutputReader::reviewerBriefingForTask()`, which returns `null` for outputs compiled before this change and throws when a recorded reviewer briefing is missing or does not match its hash; `CompileResult::reviewerSystemPath()` and `CompiledRecallOutputPaths::reviewerBriefing()` name its path. Which reader receives it is the embedding host's decision.
+- `meta.json` `output_hashes` gains the additive key `system.reviewer.md`, and the CLI compile report lists the file. `selection-report.json`, `facts.json`, `recall.bundle.json`, `validation-plan.md`, `recall-log.draft.json` and the shape of `compilation-receipt.json` are unchanged for the same input.
+
+### Changed
+
+- The Context Explain Plan in `system.md` counts entries whose fact the briefing already states (voku/agent-loop#1868): guidance excluded with `canonical_home_loaded` is counted by reason in the `Omitted Guidance` block, and a selected Learning precedent or a declared path's navigation status is counted in one line that names `Relevant Learning Precedents` or `Indexed Navigation Availability` and `selection-report.json`. Every other entry stays rendered per item. Apart from these entries `system.md` is byte-identical for the same input, every matched Learning precedent included in full and in the same order; an existing consumer keeps reading `system.md` through `briefingForTask()` unchanged.
+
 ## [0.30.0] - 2026-12-18
 
 ### Changed

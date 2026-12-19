@@ -116,12 +116,23 @@ A **successful** compile writes these core files:
 - `facts.json` — compact structured provider facts for consumers;
 - `selection-report.json` — deterministic selection/exclusion explanation, effective scope, and the `context_explain` projection;
 - `system.md` — Recall briefing, rendered context explanation, and selected operating-prompt construction material;
+- `system.reviewer.md` — reviewer rendering of the same compile result (see [Reviewer briefing](#reviewer-briefing));
 - `validation-plan.md` — required validation commands, hard-constraint identifiers, and provenance;
 - `meta.json` — technical metadata and hashes for immutable generated artifacts;
 - `recall-log.draft.json` — editable close-out draft with selected guidance and operating-prompt outcome rows; as an editable draft it is deliberately excluded from immutable output hashes;
 - `compilation-receipt.json` — successful-compilation receipt with `compilation_id`, canonical bundle digest, and operational timestamp. The public PHP API reads this receipt; it is not part of replay identity.
 
 `context_explain` is not a standalone artifact. `ContextExplainProjector` writes it into `selection-report.json`, and `ContextExplainRenderer` additionally renders it into `system.md` when explainable items exist.
+
+### Reviewer briefing
+
+Every successful compile writes two briefings from the same compile result; no second selection runs. `system.md` is the builder briefing and stays complete. `system.reviewer.md` is for a reader that judges a finished change against the Contract (voku/agent-loop#1868):
+
+- **Kept unchanged**: the title and Recall bundle SHA-256 line that identify the compilation, task description, declared scope, acceptance criteria, behavior anchors, evidence discipline, non-goals, repository memory, scoped project documents, selected active guidance, selected hard constraints, rejected-proposal and outcome warnings, indexed navigation availability, and every Context Explain entry that reports a conflict or an exclusion for cause. No section other than those listed under *Shortened* is changed.
+- **Shortened**: navigation facts, repository edit context and search candidates are replaced by one line that points to `system.md` and `facts.json`; every precedent `system.md` renders appears as one entry (title, LearningNote id, why relevant, prior case guidance) in the same order; Context Explain entries that are plain provenance of selected sources are counted (see [Context Explain](context-explain.md#outputs-and-authority-boundary)).
+- Its first lines say that it is the reviewer rendering, what it leaves out, and that `system.md` and `selection-report.json` are in the same output directory.
+
+`meta.json` records its hash under `output_hashes` like the other immutable artifacts. Which reader receives which briefing is the embedding host's decision; Recall attaches no stage or lifecycle meaning to it. Read it through `CompiledRecallOutputReader::reviewerBriefingForTask()` (see [Embedding](embedding.md#reading-compiled-evidence-without-parsing-artifact-json)).
 
 Conditional files:
 

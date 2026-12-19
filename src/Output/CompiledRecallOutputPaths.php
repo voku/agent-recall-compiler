@@ -40,6 +40,16 @@ final readonly class CompiledRecallOutputPaths
         return $this->artifact('system.md');
     }
 
+    /**
+     * The reviewer rendering of the same compilation (`system.reviewer.md`). Outputs written
+     * before it existed do not have it; read it through
+     * {@see CompiledRecallOutputReader::reviewerBriefingForTask()}.
+     */
+    public function reviewerBriefing(): string
+    {
+        return $this->artifact('system.reviewer.md');
+    }
+
     public function validationPlan(): string
     {
         return $this->artifact('validation-plan.md');
