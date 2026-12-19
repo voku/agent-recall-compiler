@@ -30,7 +30,8 @@ final class ContextExplainRendererTest extends TestCase
         $small = $renderer->render($smallItems);
         $large = $renderer->render($largeItems);
 
-        self::assertStringContainsString('### learning-note.rendered', $large);
+        self::assertStringNotContainsString('### learning-note.rendered', $large, 'a selected precedent is stated under "Relevant Learning Precedents"');
+        self::assertStringContainsString('**Relevant Learning Precedents**: 1 selected Learning precedent entry', $large);
         self::assertStringContainsString('**context_budget**: 5', $small);
         self::assertStringContainsString('**context_budget**: 100', $large);
         self::assertStringContainsString('selection-report.json.context_explain', $large);
@@ -68,6 +69,142 @@ final class ContextExplainRendererTest extends TestCase
         self::assertStringContainsString('### proposal.stale.001', $markdown);
         self::assertStringContainsString('- **Why not**: stale', $markdown);
         self::assertStringContainsString('### proposal.conflict.001', $markdown);
+    }
+
+    public function testGuidanceAlreadyLoadedThroughItsCanonicalHomeIsCountedByReason(): void
+    {
+        $markdown = (new ContextExplainRenderer())->render([
+            $this->guidanceItem('proposal.loaded.001', 'canonical_home_loaded'),
+            $this->guidanceItem('proposal.loaded.002', 'canonical_home_loaded'),
+            $this->guidanceItem('proposal.irrelevant.001', 'no_scope_overlap'),
+        ]);
+
+        self::assertStringContainsString('### Omitted Guidance (not relevant to this task, or already loaded)', $markdown);
+        self::assertStringContainsString('- **Omitted from runtime context**: 3', $markdown);
+        self::assertStringContainsString('**canonical_home_loaded**: 2', $markdown);
+        self::assertStringContainsString('**no_scope_overlap**: 1', $markdown);
+        self::assertStringNotContainsString('### proposal.loaded.001', $markdown);
+        self::assertSame(1, substr_count($markdown, '### Omitted Guidance'));
+    }
+
+    public function testOnlyIrrelevantGuidanceKeepsTheExistingOmittedGuidanceHeading(): void
+    {
+        $markdown = (new ContextExplainRenderer())->render([$this->guidanceItem('proposal.irrelevant.001', 'no_scope_overlap')]);
+
+        self::assertStringContainsString('### Omitted Guidance (not relevant to this task)' . "\n", $markdown);
+        self::assertStringNotContainsString('canonical_home_loaded', $markdown);
+    }
+
+    public function testEveryExclusionForCauseStaysRenderedPerItem(): void
+    {
+        $reasons = ['inactive', 'stale', 'superseded', 'conflicting', 'rejected', 'invalid_schema'];
+        $items = array_map(fn (string $reason): array => $this->guidanceItem('proposal.' . $reason, $reason), $reasons);
+
+        foreach ([(new ContextExplainRenderer())->render($items), (new ContextExplainRenderer())->renderForReviewer($items)] as $markdown) {
+            foreach ($reasons as $reason) {
+                self::assertStringContainsString('### proposal.' . $reason . "\n", $markdown);
+                self::assertStringContainsString('- **Why not**: ' . $reason, $markdown);
+            }
+            self::assertStringNotContainsString('### Omitted Guidance', $markdown);
+        }
+    }
+
+    public function testSelectedPrecedentAndNavigationStatusAreCountedOnceWithTheirSectionAndAuthority(): void
+    {
+        $markdown = (new ContextExplainRenderer())->render([
+            $this->item('learning-note.one', true),
+            $this->item('learning-note.two', true),
+            $this->navigationStatusItem('docs'),
+            $this->navigationStatusItem('src/Output'),
+        ]);
+
+        self::assertStringNotContainsString('### learning-note.one', $markdown);
+        self::assertStringNotContainsString('### docs', $markdown);
+        self::assertStringContainsString(
+            '- **Relevant Learning Precedents**: 2 selected Learning precedent entries stated in that section (authority `learning_precedent`; use `historical_precedent_not_instruction`); per-entry provenance remains in `selection-report.json.context_explain`.',
+            $markdown,
+        );
+        self::assertStringContainsString(
+            '- **Indexed Navigation Availability**: 2 navigation status entries stated in that section (authority `derived_navigation`; use `inspect_source_before_asserting_symbol_facts`); per-entry provenance remains in `selection-report.json.context_explain`.',
+            $markdown,
+        );
+    }
+
+    public function testBuilderKeepsSelectedSourceProvenancePerItemWhileReviewerCountsIt(): void
+    {
+        $items = [
+            $this->selectedItem('guidance:proposal.active', 'guidance_decision', 'proposal.active', 'verified'),
+            $this->selectedItem('command:composer-ci', 'repository_command', 'composer ci', 'verified'),
+            $this->selectedItem('map-blind-spot:1', 'map_blind_spot', 'src/Foo.php:42', 'unknown'),
+            $this->selectedItem('runtime:php', 'runtime_constraint', 'PHP runtime constraint ^8.3', 'verified'),
+            $this->selectedItem('project-document:adr-7', 'project_document', 'docs/adr/0007.md', 'verified'),
+            $this->guidanceItem('proposal.stale', 'stale'),
+        ];
+
+        $builder = (new ContextExplainRenderer())->render($items);
+        $reviewer = (new ContextExplainRenderer())->renderForReviewer($items);
+
+        self::assertStringContainsString('### proposal.active', $builder);
+        self::assertStringContainsString('### composer ci', $builder);
+        self::assertStringNotContainsString('counted for review', $builder);
+
+        self::assertStringNotContainsString('### proposal.active', $reviewer);
+        self::assertStringNotContainsString('### composer ci', $reviewer);
+        self::assertStringContainsString('### Selected-Source Provenance (counted for review)', $reviewer);
+        self::assertStringContainsString('- **Counted**: 2', $reviewer);
+        self::assertStringContainsString('- **guidance_decision**: 1', $reviewer);
+        self::assertStringContainsString('- **repository_command**: 1', $reviewer);
+        self::assertStringContainsString('selection-report.json.context_explain', $reviewer);
+        self::assertStringContainsString('### src/Foo.php:42' . "\n" . '- **State**: UNKNOWN', $reviewer);
+        self::assertStringContainsString('### proposal.stale', $reviewer);
+        self::assertStringContainsString('### PHP runtime constraint ^8.3', $reviewer);
+        self::assertStringContainsString('### docs/adr/0007.md', $reviewer);
+    }
+
+    /**
+     * @return array{
+     *     id: string, kind: string, what: string, why: string, how: string, authority: string,
+     *     use: string, state: string, selected: bool, source_ref: string|null, evidence_ids: list<string>
+     * }
+     */
+    private function navigationStatusItem(string $path): array
+    {
+        return [
+            'id' => 'navigation-status:' . $path,
+            'kind' => 'navigation_status',
+            'what' => $path,
+            'why' => 'Map navigation status: missing',
+            'how' => 'Agent-map reported a status for this declared path.',
+            'authority' => 'derived_navigation',
+            'use' => 'inspect_source_before_asserting_symbol_facts',
+            'state' => 'unknown',
+            'selected' => true,
+            'source_ref' => '/repo/.agent-loop/map/php-symbols.json',
+            'evidence_ids' => [],
+        ];
+    }
+
+    /**
+     * @return array{
+     *     id: string, kind: string, what: string, why: string, how: string, authority: string,
+     *     use: string, state: string, selected: bool, source_ref: string|null, evidence_ids: list<string>
+     * }
+     */
+    private function selectedItem(string $id, string $kind, string $what, string $state): array
+    {
+        return [
+            'id' => $id,
+            'kind' => $kind,
+            'what' => $what,
+            'why' => 'Selected for the current task.',
+            'how' => 'Deterministic selection.',
+            'authority' => 'project_metadata',
+            'use' => 'verification_candidate',
+            'state' => $state,
+            'selected' => true,
+            'source_ref' => null,
+            'evidence_ids' => [],
+        ];
     }
 
     /**

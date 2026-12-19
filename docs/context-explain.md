@@ -89,6 +89,15 @@ When the compiler cannot reconstruct a stronger explanation from emitted evidenc
 
 `selection-report.json` contains the complete machine-readable `context_explain` projection for deterministic audit and replay. `system.md` renders task-relevant provenance for context exposed to the receiving agent. Project capabilities that are not referenced by the current task contract or validation remain fully represented in `selection-report.json.context_explain` but collapse to a bounded kind/count summary in runtime prose. Learning precedents omitted from runtime prose use the same evidence-conservation pattern: their individual source, evidence, state, and `why_not` detail remains in `selection-report.json.context_explain`. Guidance excluded only because it does not concern the task (`no_scope_overlap`, `no_subject_match`) follows the same pattern and collapses to a reason/count summary; exclusions that carry evidence the agent may need (`stale`, `superseded`, `conflicting`, `rejected`, `invalid_schema`, ...) stay rendered per item.
 
+An entry is also counted instead of repeated when the same briefing already states its fact (voku/agent-loop#1868). This applies to both briefings:
+
+- guidance excluded with `canonical_home_loaded` (applied guidance whose canonical home — repository memory or a project document — the briefing already loads with the same content) is counted by reason in the same `Omitted Guidance` block;
+- a selected Learning precedent is shown under `Relevant Learning Precedents`, and a declared path's navigation status under `Indexed Navigation Availability`. For each of the two, a `Provenance Stated Elsewhere in This Briefing` block carries one counted line that names the section, the authority and use of the counted entries, and `selection-report.json.context_explain`.
+
+Everything else stays rendered per item: guidance excluded for any other reason, selected guidance and constraints, project documents, commands, runtime constraints and every entry whose state is `UNKNOWN`, `INFERRED` or `BLOCKED`. `selection-report.json` keeps every entry.
+
+The reviewer briefing (`system.reviewer.md`, see [CLI reference](cli-reference.md#reviewer-briefing)) additionally counts plain provenance of selected sources — selected entries whose state is `VERIFIED`, except project documents and runtime constraints — in a `Selected-Source Provenance (counted for review)` block by kind. Exclusions for cause, conflicts and entries with any other state stay rendered per item there as well.
+
 The same boundary applies to the Learning precedent section itself: rendered precedents keep their useful case detail, while non-rendered precedents are summarized by omission reason instead of consuming one runtime line per considered candidate. Runtime context therefore scales with rendered facts plus a bounded omission summary rather than with every candidate considered.
 
 The canonical `recall.bundle.json` remains the source evidence. The explain plan is derived from already-bound facts and selection results, and `selection-report.json` remains covered by the normal compile output hashes. No new lifecycle or evidence authority is introduced.

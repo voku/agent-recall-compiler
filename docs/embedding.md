@@ -126,6 +126,15 @@ When a host needs only the persisted fact document, use `voku\AgentRecallCompile
 
 These are read-only APIs. Do not reconstruct `facts.json` paths, decode its private schema in consumers, or inject repository-wide discovery into every `system.md`. The host still owns deciding whether to investigate, and Map owns navigation semantics.
 
+### Builder and reviewer briefings
+
+`CompiledRecallOutputReader::briefingForTask($recallRoot, $taskId)` returns the builder briefing (`system.md`) as a `CompiledRecallBriefing` (path, `sha256:` digest, content); it is unchanged. `reviewerBriefingForTask($recallRoot, $taskId)` returns the reviewer rendering of the same compilation (`system.reviewer.md`) the same way, after checking its content against the hash `meta.json` records:
+
+- `null` when no output exists or the output does not record a reviewer briefing — every output compiled before it existed. Such an output still reads and verifies as before.
+- A `RuntimeException` when the output records a reviewer briefing whose file is missing or does not match the recorded hash. `read()` reports the same file in `integrityFailures()`. Such an output is invalid; it is never treated as one without a reviewer briefing.
+
+`CompileResult::reviewerSystemPath()` and `CompiledRecallOutputPaths::reviewerBriefing()` name its path. Do not derive the reviewer briefing by cutting `system.md`. Which reader receives which briefing is the host's decision; see [Reviewer briefing](cli-reference.md#reviewer-briefing) for what it keeps and leaves out.
+
 ## Shipped assets and PackageResources
 
 `agent-recall-compiler` bundles its first-party operating-prompt recipe catalog and consumer skill under `resources/skills/agent-recall-consumer/`.

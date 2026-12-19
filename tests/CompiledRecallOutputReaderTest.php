@@ -76,6 +76,74 @@ final class CompiledRecallOutputReaderTest extends TestCase
         self::assertSame($content, $briefing->content);
     }
 
+    public function testReviewerBriefingIsReadWithVerifiedContentNextToTheBuilderBriefing(): void
+    {
+        $root = $this->writeReviewerOutput("# Builder\n", "# Reviewer\n", advertise: true);
+
+        $reader = new CompiledRecallOutputReader();
+        $reviewer = $reader->reviewerBriefingForTask($root, 'ABC-123');
+        $builder = $reader->briefingForTask($root, 'ABC-123');
+
+        self::assertNotNull($reviewer);
+        self::assertSame($root . '/ABC-123/system.reviewer.md', $reviewer->path);
+        self::assertSame('sha256:' . hash('sha256', "# Reviewer\n"), $reviewer->sha256);
+        self::assertSame("# Reviewer\n", $reviewer->content);
+        self::assertNotNull($builder);
+        self::assertSame("# Builder\n", $builder->content);
+        self::assertSame([], $reader->read($root . '/ABC-123')?->integrityFailures());
+    }
+
+    public function testOutputWrittenBeforeTheReviewerBriefingReportsItAbsentAndStillVerifies(): void
+    {
+        $root = $this->writeReviewerOutput("# Builder\n", null, advertise: false);
+
+        $reader = new CompiledRecallOutputReader();
+
+        self::assertNull($reader->reviewerBriefingForTask($root, 'ABC-123'));
+        self::assertSame("# Builder\n", $reader->briefingForTask($root, 'ABC-123')?->content);
+        self::assertSame([], $reader->read($root . '/ABC-123')?->integrityFailures());
+    }
+
+    public function testUnadvertisedReviewerFileFromAnotherCompilationIsNotRead(): void
+    {
+        $root = $this->writeReviewerOutput("# Builder\n", null, advertise: false);
+        file_put_contents($root . '/ABC-123/system.reviewer.md', "# Stray reviewer\n");
+
+        self::assertNull((new CompiledRecallOutputReader())->reviewerBriefingForTask($root, 'ABC-123'));
+    }
+
+    public function testTamperedReviewerBriefingIsInvalidNotLegacy(): void
+    {
+        $root = $this->writeReviewerOutput("# Builder\n", "# Reviewer\n", advertise: true);
+        file_put_contents($root . '/ABC-123/system.reviewer.md', "# Reviewer, edited\n");
+
+        $reader = new CompiledRecallOutputReader();
+        self::assertSame(
+            ['compiled Recall output file is stale: system.reviewer.md'],
+            $reader->read($root . '/ABC-123')?->integrityFailures(),
+        );
+
+        $this->expectException(RuntimeException::class);
+        $this->expectExceptionMessage('reviewer briefing does not match its recorded hash');
+        $reader->reviewerBriefingForTask($root, 'ABC-123');
+    }
+
+    public function testAdvertisedButMissingReviewerBriefingIsInvalidNotLegacy(): void
+    {
+        $root = $this->writeReviewerOutput("# Builder\n", "# Reviewer\n", advertise: true);
+        unlink($root . '/ABC-123/system.reviewer.md');
+
+        $reader = new CompiledRecallOutputReader();
+        self::assertSame(
+            ['compiled Recall output is missing recorded file: system.reviewer.md'],
+            $reader->read($root . '/ABC-123')?->integrityFailures(),
+        );
+
+        $this->expectException(RuntimeException::class);
+        $this->expectExceptionMessage('advertised reviewer briefing is missing');
+        $reader->reviewerBriefingForTask($root, 'ABC-123');
+    }
+
     public function testCompiledBriefingUsesOwnerTaskResolutionWithoutFallingPastCanonicalOutput(): void
     {
         $root = $this->dir . '/root';
@@ -500,6 +568,28 @@ final class CompiledRecallOutputReaderTest extends TestCase
             ]],
             'output_hashes' => [],
         ], JSON_THROW_ON_ERROR));
+    }
+
+    private function writeReviewerOutput(string $builder, ?string $reviewer, bool $advertise): string
+    {
+        $root = $this->dir . '/root';
+        mkdir($root . '/ABC-123', 0o775, true);
+        $hashes = ['system.md' => hash('sha256', $builder)];
+        file_put_contents($root . '/ABC-123/system.md', $builder);
+        if ($reviewer !== null) {
+            file_put_contents($root . '/ABC-123/system.reviewer.md', $reviewer);
+            if ($advertise) {
+                $hashes['system.reviewer.md'] = hash('sha256', $reviewer);
+            }
+        }
+        file_put_contents($root . '/ABC-123/meta.json', json_encode([
+            'schema_version' => '1.0',
+            'task_id' => 'ABC-123',
+            'compilation_id' => 'c-reviewer',
+            'output_hashes' => $hashes,
+        ], JSON_THROW_ON_ERROR));
+
+        return $root;
     }
 
     private function writeBundle(string $taskId, int $revision): void

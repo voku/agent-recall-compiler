@@ -23,6 +23,12 @@ final readonly class CompileResult
         return $this->paths()->briefing();
     }
 
+    /** The reviewer rendering of the same compilation; the builder briefing stays {@see systemPath()}. */
+    public function reviewerSystemPath(): string
+    {
+        return $this->paths()->reviewerBriefing();
+    }
+
     public function validationPlanPath(): string
     {
         return $this->paths()->validationPlan();

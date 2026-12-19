@@ -34,9 +34,7 @@ use voku\AgentRecallCompiler\RecallPromptBuilder;
 use voku\AgentRecallCompiler\RecallRepository;
 use voku\AgentRecallCompiler\RecallResult;
 use voku\AgentRecallCompiler\RecallRootResolver;
-use voku\AgentRecallCompiler\Rendering\ContextExplainRenderer;
-use voku\AgentRecallCompiler\Rendering\LearningPrecedentRenderer;
-use voku\AgentRecallCompiler\Rendering\OperatingPromptRenderer;
+use voku\AgentRecallCompiler\Rendering\CompiledBriefingRenderer;
 use voku\AgentRecallCompiler\TaskBrief;
 use voku\AgentRecallCompiler\Verification\CompiledVerificationPlan;
 use voku\AgentRecallCompiler\Verification\VerificationArtifactWriter;
@@ -208,31 +206,18 @@ final class CompileCommand
             'effective_scope' => $compilation->effectiveScope,
             'context_explain' => $contextExplain,
         ];
-        $systemMd = $this->promptBuilder->buildSystemMd(
-            $task,
-            $this->memoryFromFacts($compilation->facts),
-            $result,
-            $feedback,
-            $compilation->facts,
-            $bundleDigest,
-        );
-        $precedentContext = (new LearningPrecedentRenderer())->render($compilation->facts, $result);
-        if ($precedentContext !== '') {
-            $systemMd = rtrim($systemMd) . "\n\n" . $precedentContext;
-        }
-        $contextExplainMd = (new ContextExplainRenderer())->render($contextExplain);
-        if ($contextExplainMd !== '') {
-            $systemMd = rtrim($systemMd) . "\n\n" . $contextExplainMd;
-        }
-        $operatingContract = (new OperatingPromptRenderer())->render($compilation->facts);
-        if ($operatingContract !== '') {
-            $systemMd = rtrim($systemMd) . "\n\n" . $operatingContract;
-        }
+        // Both briefings are renderings of this one compile result; no second selection runs.
+        $briefingRenderer = new CompiledBriefingRenderer($this->promptBuilder);
+        $memory = $this->memoryFromFacts($compilation->facts);
+        $systemMd = $briefingRenderer->renderBuilder($task, $memory, $result, $feedback, $compilation->facts, $bundleDigest, $contextExplain);
+        $reviewerSystemMd = $briefingRenderer->renderReviewer($task, $memory, $result, $feedback, $compilation->facts, $bundleDigest, $contextExplain);
         $validationPlan = $this->promptBuilder->buildValidationPlan($compilation->effectiveTask, $result);
         /** @var array{plan: string, key: string}|null $verificationArtifacts */
         $verificationArtifacts = null;
         if ($verification !== null) {
-            $systemMd = rtrim($systemMd) . "\n\n" . $verificationWriter->renderQuestionsMarkdown($verification);
+            $verificationQuestions = $verificationWriter->renderQuestionsMarkdown($verification);
+            $systemMd = rtrim($systemMd) . "\n\n" . $verificationQuestions;
+            $reviewerSystemMd = rtrim($reviewerSystemMd) . "\n\n" . $verificationQuestions;
             $validationPlan = rtrim($validationPlan) . "\n\n" . $verificationWriter->renderValidationMarkdown($verification);
             $verificationArtifacts = [
                 'plan' => $verificationWriter->renderPlan($verification),
@@ -252,6 +237,7 @@ final class CompileCommand
         // the verifier-owned key, so stale keys cannot silently survive a map change.
         $outputHashes = [
             'system.md' => hash('sha256', $systemMd),
+            'system.reviewer.md' => hash('sha256', $reviewerSystemMd),
             'validation-plan.md' => hash('sha256', $validationPlan),
             'recall.bundle.json' => hash('sha256', $bundleJson),
             'facts.json' => hash('sha256', $factsJson),
@@ -285,6 +271,7 @@ final class CompileCommand
         }
 
         $this->writeFile($outputDir . '/system.md', $systemMd);
+        $this->writeFile($outputDir . '/system.reviewer.md', $reviewerSystemMd);
         $this->writeFile($outputDir . '/meta.json', $metaJson);
         $this->writeFile($outputDir . '/validation-plan.md', $validationPlan);
         $this->writeFile($outputDir . '/recall.bundle.json', $bundleJson);
@@ -311,6 +298,7 @@ final class CompileCommand
             fwrite(\STDOUT, sprintf("Briefing compiled successfully under: %s/\n", rtrim($outputDir, '/')));
             fwrite(\STDOUT, sprintf("- compilation ID: %s\n", $compilationId));
             fwrite(\STDOUT, sprintf("- system.md (selected guidance: %d, selected constraints: %d)\n", count($result->selectedGuidance), count($result->selectedConstraints)));
+            fwrite(\STDOUT, "- system.reviewer.md (reviewer rendering of the same compilation)\n");
             fwrite(\STDOUT, "- recall.bundle.json (canonical, replayable)\n");
             fwrite(\STDOUT, "- facts.json and selection-report.json\n");
             fwrite(\STDOUT, "- validation-plan.md\n");

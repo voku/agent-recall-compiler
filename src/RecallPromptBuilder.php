@@ -19,10 +19,35 @@ final class RecallPromptBuilder
      */
     public function buildSystemMd(TaskBrief $task, string $memory, RecallResult $result, ?FeedbackAssessment $feedback = null, array $facts = [], ?string $bundleDigest = null): string
     {
+        return $this->renderSystemMd($task, $memory, $result, $feedback, $facts, $bundleDigest, false);
+    }
+
+    /**
+     * The reviewer rendering of the same compile result, for a reader that judges a finished
+     * change against the Contract. It keeps every section of {@see buildSystemMd()} except the
+     * navigation facts, the repository edit context and the search candidates, which serve
+     * building and are replaced by one line saying where they are.
+     *
+     * @param list<array<string, mixed>> $facts
+     */
+    public function buildReviewerSystemMd(TaskBrief $task, string $memory, RecallResult $result, ?FeedbackAssessment $feedback = null, array $facts = [], ?string $bundleDigest = null): string
+    {
+        return $this->renderSystemMd($task, $memory, $result, $feedback, $facts, $bundleDigest, true);
+    }
+
+    /**
+     * @param list<array<string, mixed>> $facts
+     */
+    private function renderSystemMd(TaskBrief $task, string $memory, RecallResult $result, ?FeedbackAssessment $feedback, array $facts, ?string $bundleDigest, bool $reviewer): string
+    {
         $md = [];
         $md[] = "# L2 Meta-Prompt Briefing for Task: " . $task->id;
         if ($bundleDigest !== null) {
             $md[] = "> Recall bundle SHA-256: " . $bundleDigest;
+        }
+        if ($reviewer) {
+            $md[] = "> **Reviewer rendering** of the same compilation, for judging a finished change against the Contract. It leaves out what only helps to build: navigation facts, repository edit context and search candidates, the full prose of Learning precedents, and the per-entry provenance of selected sources.";
+            $md[] = "> The complete builder briefing is `system.md` and the complete selection evidence is `selection-report.json`, both in this compiled output directory.";
         }
         $md[] = "";
 
@@ -111,6 +136,13 @@ final class RecallPromptBuilder
             $facts,
             static fn (array $fact): bool => ($fact['type'] ?? null) === 'navigation',
         ));
+        if ($reviewer) {
+            if ($navigationFacts !== [] || $this->editContextRenderer->render($facts) !== '' || $this->renderSearchCandidates($facts) !== '') {
+                $md[] = "> Navigation facts, repository edit context and search candidates are left out of this reviewer briefing; they are in the builder briefing `system.md` and in `facts.json`.";
+                $md[] = "";
+            }
+            $navigationFacts = [];
+        }
         if ($navigationFacts !== []) {
             $md[] = "## Navigation Facts";
             $sourceRefs = [];
@@ -157,13 +189,13 @@ final class RecallPromptBuilder
             $md[] = "";
         }
 
-        $editContext = $this->editContextRenderer->render($facts);
+        $editContext = $reviewer ? '' : $this->editContextRenderer->render($facts);
         if ($editContext !== '') {
             $md[] = rtrim($editContext);
             $md[] = "";
         }
 
-        $searchCandidates = $this->renderSearchCandidates($facts);
+        $searchCandidates = $reviewer ? '' : $this->renderSearchCandidates($facts);
         if ($searchCandidates !== '') {
             $md[] = $searchCandidates;
             $md[] = "";

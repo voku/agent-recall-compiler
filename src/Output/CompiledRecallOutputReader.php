@@ -71,6 +71,51 @@ final readonly class CompiledRecallOutputReader
         );
     }
 
+    /**
+     * Return the reviewer rendering of one task's compilation with its verified content.
+     *
+     * Null when no output exists or when the output does not advertise a reviewer briefing
+     * (outputs written before it existed). An output that advertises one whose file is
+     * missing or does not match its recorded hash is invalid and throws; it is never read
+     * as an output without a reviewer briefing.
+     */
+    public function reviewerBriefingForTask(string $recallRoot, string $taskId): ?CompiledRecallBriefing
+    {
+        $output = $this->readForTask($recallRoot, $taskId);
+        if ($output === null) {
+            return null;
+        }
+
+        $paths = new CompiledRecallOutputPaths(dirname($output->identityPath()));
+        $path = $paths->reviewerBriefing();
+        $relativeFile = basename($path);
+        $hashes = $this->decode($output->identityPath())['output_hashes'] ?? [];
+        if (!is_array($hashes)) {
+            throw new RuntimeException('Invalid compiled Recall output: integrity manifest is malformed: ' . $output->identityPath());
+        }
+        if (!array_key_exists($relativeFile, $hashes)) {
+            return null;
+        }
+
+        $expectedHash = $hashes[$relativeFile];
+        if (!is_string($expectedHash) || $expectedHash === '') {
+            throw new RuntimeException('Invalid compiled Recall output: reviewer briefing has no recorded hash: ' . $path);
+        }
+        if (!is_file($path)) {
+            throw new RuntimeException('Invalid compiled Recall output: advertised reviewer briefing is missing: ' . $path);
+        }
+        $content = file_get_contents($path);
+        if (!is_string($content)) {
+            throw new RuntimeException('Unable to read compiled Recall reviewer briefing: ' . $path);
+        }
+        $actualHash = hash('sha256', $content);
+        if (!hash_equals($expectedHash, $actualHash)) {
+            throw new RuntimeException('Invalid compiled Recall output: reviewer briefing does not match its recorded hash: ' . $path);
+        }
+
+        return new CompiledRecallBriefing($path, 'sha256:' . $actualHash, $content);
+    }
+
     public function read(string $outputDirectory): ?CompiledRecallOutput
     {
         $paths = new CompiledRecallOutputPaths($outputDirectory);

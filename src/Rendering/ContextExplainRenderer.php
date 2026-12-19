@@ -14,6 +14,27 @@ final readonly class ContextExplainRenderer
     private const array IRRELEVANT_GUIDANCE_REASONS = ['no_scope_overlap', 'no_subject_match'];
 
     /**
+     * Guidance whose applied text the briefing already loads through its canonical home
+     * (repository memory or a scoped project document) is counted, not repeated.
+     */
+    private const string CANONICAL_HOME_LOADED = 'canonical_home_loaded';
+
+    /**
+     * Selected kinds that carry a binding source (an ADR or project instruction, a runtime
+     * constraint); the reviewer rendering keeps them per item even when VERIFIED.
+     */
+    private const array BINDING_KINDS = ['project_document', 'runtime_constraint'];
+
+    /**
+     * Selected entries whose fact a briefing section already states, keyed by kind:
+     * the section that states it and what one entry is called there.
+     */
+    private const array STATED_ELSEWHERE = [
+        'learning_precedent' => ['Relevant Learning Precedents', 'selected Learning precedent'],
+        'navigation_status' => ['Indexed Navigation Availability', 'navigation status'],
+    ];
+
+    /**
      * @param list<array{
      *     id: string,
      *     kind: string,
@@ -30,6 +51,53 @@ final readonly class ContextExplainRenderer
      * }> $items
      */
     public function render(array $items): string
+    {
+        return $this->renderItems($items, false);
+    }
+
+    /**
+     * The reviewer rendering of the same entries. It also counts entries that are plain
+     * provenance of a selected source (selected and VERIFIED, not a binding project document
+     * or runtime constraint); every entry that reports an exclusion for cause or an unknown,
+     * inferred or blocked state stays rendered per item.
+     *
+     * @param list<array{
+     *     id: string,
+     *     kind: string,
+     *     what: string,
+     *     why: string,
+     *     how: string,
+     *     authority: string,
+     *     use: string,
+     *     state: string,
+     *     selected: bool,
+     *     source_ref: string|null,
+     *     evidence_ids: list<string>,
+     *     why_not?: string
+     * }> $items
+     */
+    public function renderForReviewer(array $items): string
+    {
+        return $this->renderItems($items, true);
+    }
+
+    /**
+     * @param list<array{
+     *     id: string,
+     *     kind: string,
+     *     what: string,
+     *     why: string,
+     *     how: string,
+     *     authority: string,
+     *     use: string,
+     *     state: string,
+     *     selected: bool,
+     *     source_ref: string|null,
+     *     evidence_ids: list<string>,
+     *     why_not?: string
+     * }> $items
+     */
+    private function renderItems(array $items, bool $countSelectedProvenance): string
     {
         if ($items === []) {
             return '';
@@ -51,6 +119,10 @@ final readonly class ContextExplainRenderer
         $omittedIrrelevantGuidance = [];
         /** @var array<string, int> $omittedMapCandidates */
         $omittedMapCandidates = [];
+        /** @var array<string, array{count: int, authority: array<string, true>, use: array<string, true>}> $statedElsewhere */
+        $statedElsewhere = [];
+        /** @var array<string, int> $countedSelectedProvenance */
+        $countedSelectedProvenance = [];
         foreach ($items as $item) {
             // Each omitted candidate is already listed with its reason under "Repository Edit Context";
             // repeating it here as a full provenance block grows the prompt with every candidate considered.
@@ -67,7 +139,23 @@ final readonly class ContextExplainRenderer
                 continue;
             }
 
-            if ($item['kind'] === 'guidance_decision' && !$item['selected'] && in_array($item['why_not'] ?? null, self::IRRELEVANT_GUIDANCE_REASONS, true)) {
+            if ($item['selected'] && isset(self::STATED_ELSEWHERE[$item['kind']])) {
+                $kind = $item['kind'];
+                $statedElsewhere[$kind] ??= ['count' => 0, 'authority' => [], 'use' => []];
+                ++$statedElsewhere[$kind]['count'];
+                $statedElsewhere[$kind]['authority'][$item['authority']] = true;
+                $statedElsewhere[$kind]['use'][$item['use']] = true;
+
+                continue;
+            }
+
+            if ($countSelectedProvenance && $item['selected'] && $item['state'] === 'verified' && !in_array($item['kind'], self::BINDING_KINDS, true)) {
+                $countedSelectedProvenance[$item['kind']] = ($countedSelectedProvenance[$item['kind']] ?? 0) + 1;
+
+                continue;
+            }
+
+            if ($item['kind'] === 'guidance_decision' && !$item['selected'] && in_array($item['why_not'] ?? null, [...self::IRRELEVANT_GUIDANCE_REASONS, self::CANONICAL_HOME_LOADED], true)) {
                 $reason = (string) $item['why_not'];
                 $omittedIrrelevantGuidance[$reason] = ($omittedIrrelevantGuidance[$reason] ?? 0) + 1;
 
@@ -114,8 +202,14 @@ final readonly class ContextExplainRenderer
 
         if ($omittedIrrelevantGuidance !== []) {
             ksort($omittedIrrelevantGuidance, SORT_STRING);
-            $lines[] = '### Omitted Guidance (not relevant to this task)';
+            $canonicalHomeLoaded = isset($omittedIrrelevantGuidance[self::CANONICAL_HOME_LOADED]);
+            $lines[] = $canonicalHomeLoaded && count($omittedIrrelevantGuidance) > 1
+                ? '### Omitted Guidance (not relevant to this task, or already loaded)'
+                : ($canonicalHomeLoaded ? '### Omitted Guidance (already loaded)' : '### Omitted Guidance (not relevant to this task)');
             $lines[] = '- **Omitted from runtime context**: ' . array_sum($omittedIrrelevantGuidance);
+            if ($canonicalHomeLoaded) {
+                $lines[] = '- **Already loaded**: `' . self::CANONICAL_HOME_LOADED . '` guidance was applied to a canonical home (repository memory or a project document) whose exact content this briefing already loads.';
+            }
             $lines[] = '- **Durable detail**: complete per-guidance provenance remains in `selection-report.json.context_explain`.';
             foreach ($omittedIrrelevantGuidance as $reason => $count) {
                 $lines[] = '- **' . $reason . '**: ' . $count;
@@ -147,7 +241,46 @@ final readonly class ContextExplainRenderer
             $lines[] = '';
         }
 
+        if ($statedElsewhere !== []) {
+            ksort($statedElsewhere, SORT_STRING);
+            $lines[] = '### Provenance Stated Elsewhere in This Briefing';
+            foreach ($statedElsewhere as $kind => $stated) {
+                [$section, $entry] = self::STATED_ELSEWHERE[$kind];
+                $lines[] = sprintf(
+                    '- **%s**: %d %s entr%s stated in that section (authority %s; use %s); per-entry provenance remains in `selection-report.json.context_explain`.',
+                    $section,
+                    $stated['count'],
+                    $entry,
+                    $stated['count'] === 1 ? 'y' : 'ies',
+                    $this->codeList($stated['authority']),
+                    $this->codeList($stated['use']),
+                );
+            }
+            $lines[] = '';
+        }
+
+        if ($countedSelectedProvenance !== []) {
+            ksort($countedSelectedProvenance, SORT_STRING);
+            $lines[] = '### Selected-Source Provenance (counted for review)';
+            $lines[] = '- **Counted**: ' . array_sum($countedSelectedProvenance);
+            $lines[] = '- **Reason**: plain provenance of sources this compilation selected (selected, state VERIFIED); project documents, runtime constraints and entries that report a conflict, an exclusion for cause or an unknown, inferred or blocked state stay rendered per entry above.';
+            $lines[] = '- **Durable detail**: the builder briefing `system.md` renders each entry; complete per-entry provenance remains in `selection-report.json.context_explain`.';
+            foreach ($countedSelectedProvenance as $kind => $count) {
+                $lines[] = '- **' . $kind . '**: ' . $count;
+            }
+            $lines[] = '';
+        }
+
         return rtrim(implode("\n", $lines));
+    }
+
+    /** @param array<string, true> $values */
+    private function codeList(array $values): string
+    {
+        $names = array_keys($values);
+        sort($names, SORT_STRING);
+
+        return implode(', ', array_map(static fn (string $value): string => '`' . $value . '`', $names));
     }
 
     private function isOmittableProjectCapability(string $kind): bool

@@ -9,6 +9,7 @@ use RecursiveDirectoryIterator;
 use RecursiveIteratorIterator;
 use RuntimeException;
 use voku\AgentRecallCompiler\CompileRequest;
+use voku\AgentRecallCompiler\Output\CompiledRecallOutputReader;
 use voku\AgentRecallCompiler\RecallCompiler;
 
 final class PublicCompileApiTest extends TestCase
@@ -50,6 +51,42 @@ final class PublicCompileApiTest extends TestCase
         self::assertFileExists($result->factsPath());
         self::assertFileExists($result->metaPath());
         self::assertFileExists($result->bundlePath());
+    }
+
+    public function testEveryCompileWritesAVerifiedReviewerBriefingNextToTheBuilderBriefing(): void
+    {
+        $result = (new RecallCompiler())->compile(new CompileRequest(
+            learningRoot: $this->root . '/learning',
+            taskBrief: $this->root . '/task.json',
+            outputDirectory: $this->root . '/recall/PUBLIC-API-1',
+            compilationId: 'compilation.PUBLIC-API-1.reviewer',
+        ));
+
+        self::assertSame($result->paths()->reviewerBriefing(), $result->reviewerSystemPath());
+        self::assertFileExists($result->reviewerSystemPath());
+        $reviewerContent = (string) file_get_contents($result->reviewerSystemPath());
+        $builderContent = (string) file_get_contents($result->systemPath());
+
+        $meta = json_decode((string) file_get_contents($result->metaPath()), true, 512, JSON_THROW_ON_ERROR);
+        self::assertIsArray($meta);
+        self::assertSame(hash('sha256', $reviewerContent), $meta['output_hashes']['system.reviewer.md'] ?? null);
+        self::assertSame(hash('sha256', $builderContent), $meta['output_hashes']['system.md'] ?? null);
+
+        $reader = new CompiledRecallOutputReader();
+        $reviewer = $reader->reviewerBriefingForTask($this->root . '/recall', 'PUBLIC-API-1');
+        self::assertNotNull($reviewer);
+        self::assertSame($result->reviewerSystemPath(), $reviewer->path);
+        self::assertSame($reviewerContent, $reviewer->content);
+        self::assertSame($builderContent, $reader->briefingForTask($this->root . '/recall', 'PUBLIC-API-1')?->content);
+        self::assertSame([], $reader->read($result->outputDirectory)?->integrityFailures());
+
+        self::assertSame(
+            array_slice(explode("\n", $builderContent), 0, 2),
+            array_slice(explode("\n", $reviewerContent), 0, 2),
+            'both briefings name the same compilation',
+        );
+        self::assertStringContainsString('> Recall bundle SHA-256: ' . $result->bundleSha256, $reviewerContent);
+        self::assertStringStartsWith('> **Reviewer rendering**', explode("\n", $reviewerContent)[2]);
     }
 
     public function testEmbeddedCompilerDoesNotWriteCliReportToStdout(): void
