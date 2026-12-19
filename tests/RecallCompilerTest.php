@@ -963,6 +963,44 @@ final class RecallCompilerTest extends TestCase
         (new RecallDecisionEngine())->decide($task, $guidance, [], [], [], $retired);
     }
 
+    public function testDistinctRetiredPatternOnTheSameTaskFileDoesNotBlockSharedDocument(): void
+    {
+        mkdir($this->root . '/proposals/retired');
+        file_put_contents($this->root . '/proposals/retired/retired.json', json_encode([
+            'id' => 'retired',
+            'status' => 'retired',
+            'action' => 'ADD',
+            'target_type' => 'memory',
+            'target' => 'MEMORY.md',
+            'scope' => ['src/Forms/Submit.php'],
+            'pattern_key' => 'form.check_only',
+            'reason' => 'Already captured in the canonical document.',
+        ], JSON_THROW_ON_ERROR));
+        $retired = (new RecallRepository())->loadRetiredProposals($this->root);
+        $guidance = [
+            new RecallGuidance('active', 'ADD', 'memory', 'MEMORY.md', ['src/'], null, 'Use status ranges', 'Reason', 'Boundary', [], 'applied', patternKey: 'status.value_ranges'),
+        ];
+        $task = new TaskBrief('TASK-1', 'Change form validation', ['src/Forms/Submit.php']);
+
+        $result = (new RecallDecisionEngine())->decide($task, $guidance, [], [], [], $retired);
+
+        self::assertSame($guidance, $result->selectedGuidance);
+    }
+
+    public function testSameRetiredPatternOnTheSameTaskFileStillBlocksSharedDocument(): void
+    {
+        $guidance = [
+            new RecallGuidance('active', 'ADD', 'memory', 'MEMORY.md', ['src/'], null, 'Current wording', 'Reason', 'Boundary', [], 'applied', patternKey: 'form.check_only'),
+        ];
+        $retired = [
+            new RecallRetirement('retired', 'Retired for cause.', ['src/Forms/Submit.php'], 'ADD', 'MEMORY.md', patternKey: 'form.check_only'),
+        ];
+        $task = new TaskBrief('TASK-1', 'Change form validation', ['src/Forms/Submit.php']);
+
+        $this->expectExceptionMessage("contradicts retired proposal 'retired'");
+        (new RecallDecisionEngine())->decide($task, $guidance, [], [], [], $retired);
+    }
+
     public function testSharedTagKeepsConflictEvenWhenTaskFilesDiffer(): void
     {
         $guidance = [new RecallGuidance('active', 'ADD', 'memory', 'MEMORY.md', ['src/'], null, 'Guidance', 'Reason', 'Boundary', [], 'applied', ['auth'])];
