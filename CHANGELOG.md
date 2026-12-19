@@ -6,6 +6,12 @@ The format follows Keep a Changelog, and this project uses semantic versioning w
 
 ## [Unreleased]
 
+## [0.31.1] - 2026-12-19
+
+### Fixed
+
+- Stop flagging unrelated retired proposals targeting the same shared guidance document (such as `MEMORY.md`) as conflicts when both active guidance and the retired proposal carry distinct `pattern_key` values (voku/agent-recall-compiler#380).
+
 ## [0.31.0] - 2026-12-19
 
 ### Added
