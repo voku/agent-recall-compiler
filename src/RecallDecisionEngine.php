@@ -376,6 +376,14 @@ final class RecallDecisionEngine
             }
             if ($g->target !== null && trim($g->target) !== '') {
                 foreach ($selectedRetirements as $ret) {
+                    if (
+                        $this->isDocumentTarget($g)
+                        && $g->patternKey !== null
+                        && $ret->patternKey !== null
+                        && $g->patternKey !== $ret->patternKey
+                    ) {
+                        continue;
+                    }
                     if ($this->isDocumentTarget($g) && !$this->hasTagOverlap($g->tags, $task->tags) && !$this->hasTagOverlap($ret->tags, $task->tags) && $this->matchDifferentTaskFiles($g->scope, $ret->scope, $task->files)) {
                         continue;
                     }

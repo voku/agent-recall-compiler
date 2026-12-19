@@ -128,6 +128,7 @@ final class RecallRepository
             $tags = $data['tags'] ?? [];
             $supersededBy = $data['superseded_by'] ?? null;
             $targetType = $data['target_type'] ?? null;
+            $patternKey = $data['pattern_key'] ?? null;
 
             $retirements[] = new RecallRetirement(
                 $id,
@@ -138,6 +139,7 @@ final class RecallRepository
                 is_array($tags) ? array_values(array_filter($tags, 'is_string')) : [],
                 is_string($supersededBy) && trim($supersededBy) !== '' ? trim($supersededBy) : null,
                 is_string($targetType) && trim($targetType) !== '' ? $targetType : null,
+                is_string($patternKey) && trim($patternKey) !== '' ? $patternKey : null,
             );
         }
 
