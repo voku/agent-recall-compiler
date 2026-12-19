@@ -6,6 +6,8 @@ The format follows Keep a Changelog, and this project uses semantic versioning w
 
 ## [Unreleased]
 
+## [0.31.0] - 2026-12-19
+
 ### Added
 
 - Every compile also writes `system.reviewer.md`, a reviewer rendering of the same compile result for a reader that judges a finished change against the Contract (voku/agent-loop#1868, voku/agent-recall-compiler#377). It keeps the task, its criteria and everything binding unchanged and shortens only material that serves building: navigation facts, repository edit context and search candidates become one pointer line, each rendered Learning precedent becomes one entry (title, LearningNote id, why relevant, prior case guidance) with no precedent dropped, and Context Explain entries that are plain provenance of selected sources are counted. Its first lines say what it leaves out and where `system.md` and `selection-report.json` are. Read it with `CompiledRecallOutputReader::reviewerBriefingForTask()`, which returns `null` for outputs compiled before this change and throws when a recorded reviewer briefing is missing or does not match its hash; `CompileResult::reviewerSystemPath()` and `CompiledRecallOutputPaths::reviewerBriefing()` name its path. Which reader receives it is the embedding host's decision.
