@@ -154,10 +154,6 @@ final readonly class LearningPrecedentRenderer
             $lines[] = '';
         }
 
-        if ($rendered === 0 && $omitted === []) {
-            return '';
-        }
-
         return rtrim(implode("\n", $lines));
     }
 
