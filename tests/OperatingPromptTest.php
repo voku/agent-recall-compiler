@@ -126,7 +126,7 @@ final class OperatingPromptTest extends TestCase
         self::assertStringContainsString('Do not implement the task during prompt construction.', $system);
 
         $reviewer = (string) file_get_contents($output . '/system.reviewer.md');
-        self::assertStringContainsString('## Operating Prompts of the Build', $reviewer);
+        self::assertStringContainsString('## Operating Prompts Selected for This Task', $reviewer);
         self::assertStringContainsString('### coverage-mutation (L2)', $reviewer);
         self::assertStringContainsString('at least 10 percentage points', $reviewer);
         self::assertStringNotContainsString('L2 Operational Prompt Construction', $reviewer);
@@ -166,7 +166,7 @@ final class OperatingPromptTest extends TestCase
 
         $forReviewer = (new OperatingPromptRenderer())->renderForReviewer($compilation->facts);
 
-        self::assertStringStartsWith("## Operating Prompts of the Build\n\nThese task-selected recipes told the builder how to work. Do not carry them out", $forReviewer);
+        self::assertStringStartsWith("## Operating Prompts Selected for This Task\n\nThese recipes were selected for the whole task. Your part is read-only", $forReviewer);
         foreach (['### plan-horizon (L2)', '### evidence-report (L1)'] as $heading) {
             $block = strstr($markdown, $heading);
             self::assertIsString($block);
@@ -177,6 +177,7 @@ final class OperatingPromptTest extends TestCase
             self::assertStringContainsString($builderRule, $markdown);
             self::assertStringNotContainsString($builderRule, $forReviewer);
         }
+        self::assertStringContainsString('Follow a recipe that describes a review', $forReviewer);
         self::assertSame('', (new OperatingPromptRenderer())->renderForReviewer([]));
     }
 

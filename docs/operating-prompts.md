@@ -158,7 +158,7 @@ The L2 pass must:
 - remove hedge language such as "maybe", "try to", "consider", and "if possible";
 - stop after constructing the L1 prompt rather than implementing the task during the L2 pass.
 
-`system.reviewer.md` lists the selected recipes without this contract, because a reviewer judges the finished change and constructs no prompt.
+`system.reviewer.md` lists the selected recipes without this contract, because a reviewer judges the finished change and constructs no prompt. It follows a recipe that describes a review, such as `adversarial-review`, and uses the floors of the others as criteria.
 
 This is the point of putting the mechanism in recall rather than storing a pile of polished generic prompts: the reusable recipe stays small, while the generated L1 prompt gets shaped by the actual project.
 

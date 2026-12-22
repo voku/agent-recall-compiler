@@ -11,7 +11,7 @@ The format follows Keep a Changelog, and this project uses semantic versioning w
 - The review prompts no longer contradict themselves (voku/agent-loop#1868):
   - The blind-spot prompt said to use only the embedded artifacts, while its lens asks to compare repository examples and to run probes. It now starts from the artifacts, allows reading the repository without changing it, and asks for the path of every piece of evidence. The coverage-claim section reports a test only when it is in neither place.
   - The blind-spot and code review prompts embed `system.reviewer.md` instead of the builder briefing `system.md`. Outputs without a reviewer briefing still use `system.md`.
-  - `system.reviewer.md` no longer tells the reviewer to construct an L1 prompt or to carry out an operating prompt. It lists the selected recipes with their floors under `Operating Prompts of the Build`. `system.md` is unchanged.
+  - `system.reviewer.md` no longer tells the reviewer to construct an L1 prompt or to carry out a build recipe. It lists the selected recipes with their floors under `Operating Prompts Selected for This Task`. `system.md` is unchanged.
 
 ## [0.31.1] - 2026-12-19
 
