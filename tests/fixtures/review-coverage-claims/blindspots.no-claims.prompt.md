@@ -43,7 +43,7 @@ Use adversarial pre-mortem reasoning only as a hypothesis generator. A plausible
 
 If required repository or runtime evidence is unavailable, keep the claim UNKNOWN or BLOCKED and name the missing evidence. READY FOR HUMAN CLOSE is valid only when bounded probes found no evidence-backed blocker and supplied validation/close evidence is coherent.
 
-You are reviewing recall-compiler workflow artifacts. Use only the artifacts below as evidence.
+You are reviewing recall-compiler workflow artifacts. Start from the artifacts below. When a probe needs more, read the repository without changing it. Evidence is an artifact below or a repository file you read; cite it by path.
 Expose missing validation, missing outcome logging, mismatched selected guidance, unsafe assumptions, and handoff gaps. Do not approve code or durable learning.
 
 ## Deterministic preflight findings

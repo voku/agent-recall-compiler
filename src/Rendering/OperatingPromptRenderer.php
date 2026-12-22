@@ -43,6 +43,33 @@ final readonly class OperatingPromptRenderer
     }
 
     /**
+     * The reviewer rendering: the same recipes with their floors, without the rules for constructing and carrying out
+     * a prompt. Those address the builder and contradict a request to judge the finished change. A recipe can still be a
+     * review method (adversarial-review), so the reviewer is told which part of a recipe is meant for it.
+     *
+     * @param list<array<string, mixed>> $facts
+     */
+    public function renderForReviewer(array $facts): string
+    {
+        $md = [];
+        foreach ($facts as $fact) {
+            $payload = is_array($fact['payload'] ?? null) ? $fact['payload'] : [];
+            $level = $payload['level'] ?? null;
+            if (($fact['type'] ?? null) === 'operating_prompt' && ($level === 1 || $level === 2)) {
+                $this->appendPrompt($md, $fact, 'L' . $level);
+            }
+        }
+
+        return $md === [] ? '' : rtrim(implode("\n", [
+            '## Operating Prompts Selected for This Task',
+            '',
+            'These recipes were selected for the whole task. Your part is read-only: do not construct the prompt an L2 recipe asks for, and carry out no step that changes project files. Follow a recipe that describes a review; use the measurable floors and stopping conditions of the others to judge the finished change.',
+            '',
+            ...$md,
+        ]));
+    }
+
+    /**
      * @param list<array<string, mixed>> $facts
      */
     private function renderL2(array $facts, bool $hasL1Contracts): string

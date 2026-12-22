@@ -76,7 +76,7 @@ final readonly class ReviewCoverageClaimList
 
         return array_merge($lines, [
             '',
-            'For each claim, verify from the test source and the acceptance criteria in the artifacts that the test really exercises its claimed criterion. Report a claim the test does not substantiate, or a test that is absent from the artifacts, with its epistemic status.',
+            'For each claim, verify from the test source and the acceptance criteria in the artifacts that the test really exercises its claimed criterion. Report a claim the test does not substantiate, or a test you find neither in the artifacts nor in the repository, with its epistemic status.',
             'Report every acceptance criterion in the artifacts that no claim names. A missing claim is a coverage gap to investigate, not proof that the criterion is unmet.',
             'A claim, its digest, or a listed test path is not proof that the test exists, runs, passes, or covers anything.',
             '',

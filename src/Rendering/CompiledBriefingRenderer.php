@@ -91,7 +91,7 @@ final readonly class CompiledBriefingRenderer
             $this->promptBuilder->buildReviewerSystemMd($task, $memory, $result, $feedback, $facts, $bundleDigest),
             $this->precedentRenderer->renderCompact($facts, $result),
             $this->contextExplainRenderer->renderForReviewer($contextExplain),
-            $this->operatingPromptRenderer->render($facts),
+            $this->operatingPromptRenderer->renderForReviewer($facts),
         );
     }
 

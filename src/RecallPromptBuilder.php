@@ -46,7 +46,7 @@ final class RecallPromptBuilder
             $md[] = "> Recall bundle SHA-256: " . $bundleDigest;
         }
         if ($reviewer) {
-            $md[] = "> **Reviewer rendering** of the same compilation, for judging a finished change against the Contract. It leaves out what only helps to build: navigation facts, repository edit context and search candidates, the full prose of Learning precedents, and the per-entry provenance of selected sources.";
+            $md[] = "> **Reviewer rendering** of the same compilation, for judging a finished change against the Contract. It leaves out what only helps to build: navigation facts, repository edit context and search candidates, the full prose of Learning precedents, the per-entry provenance of selected sources, and the rules for constructing and carrying out operating prompts.";
             $md[] = "> The complete builder briefing is `system.md` and the complete selection evidence is `selection-report.json`, both in this compiled output directory.";
         }
         $md[] = "";

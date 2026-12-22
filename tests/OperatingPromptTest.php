@@ -125,6 +125,12 @@ final class OperatingPromptTest extends TestCase
         self::assertStringContainsString('vendor/bin/infection --threads=max', $system);
         self::assertStringContainsString('Do not implement the task during prompt construction.', $system);
 
+        $reviewer = (string) file_get_contents($output . '/system.reviewer.md');
+        self::assertStringContainsString('## Operating Prompts Selected for This Task', $reviewer);
+        self::assertStringContainsString('### coverage-mutation (L2)', $reviewer);
+        self::assertStringContainsString('at least 10 percentage points', $reviewer);
+        self::assertStringNotContainsString('L2 Operational Prompt Construction', $reviewer);
+
         $bundle = json_decode((string) file_get_contents($output . '/recall.bundle.json'), true, 512, JSON_THROW_ON_ERROR);
         self::assertSame('coverage-mutation', $bundle['task']['operating_prompts'][0]['id']);
         self::assertContains(
@@ -157,6 +163,22 @@ final class OperatingPromptTest extends TestCase
         self::assertStringContainsString('Create a project-specific planning prompt for the next 3 months.', $markdown);
         self::assertStringContainsString('## L1 Operating Contract', $markdown);
         self::assertStringContainsString('### evidence-report (L1)', $markdown);
+
+        $forReviewer = (new OperatingPromptRenderer())->renderForReviewer($compilation->facts);
+
+        self::assertStringStartsWith("## Operating Prompts Selected for This Task\n\nThese recipes were selected for the whole task. Your part is read-only", $forReviewer);
+        foreach (['### plan-horizon (L2)', '### evidence-report (L1)'] as $heading) {
+            $block = strstr($markdown, $heading);
+            self::assertIsString($block);
+            $block = rtrim(explode("\n## ", $block)[0]);
+            self::assertStringContainsString($block, $forReviewer, 'the reviewer reads the same recipe');
+        }
+        foreach (['Construction rules', 'produce exactly these five sections', 'continuation rules', 'Apply them directly'] as $builderRule) {
+            self::assertStringContainsString($builderRule, $markdown);
+            self::assertStringNotContainsString($builderRule, $forReviewer);
+        }
+        self::assertStringContainsString('Follow a recipe that describes a review', $forReviewer);
+        self::assertSame('', (new OperatingPromptRenderer())->renderForReviewer([]));
     }
 
     public function testSelectedTemplateChangeChangesProviderDigest(): void
