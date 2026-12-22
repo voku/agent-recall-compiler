@@ -6,6 +6,8 @@ The format follows Keep a Changelog, and this project uses semantic versioning w
 
 ## [Unreleased]
 
+## [0.31.2] - 2026-12-22
+
 ### Fixed
 
 - The review prompts no longer contradict themselves (voku/agent-loop#1868):
