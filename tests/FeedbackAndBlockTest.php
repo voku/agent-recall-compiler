@@ -92,6 +92,23 @@ final class FeedbackAndBlockTest extends TestCase
         self::assertStringContainsString('feedback-assessment.draft.json', $systemMd);
     }
 
+    public function testFeedbackKeepsCharactersWithTheByte85AndCannotLeaveItsSection(): void
+    {
+        $claim = "Файл этих\nÅ";
+        $parser = new FeedbackParser();
+        self::assertSame([$claim], array_map(static fn ($item): string => $item->claim, $parser->parse($claim)->items));
+
+        // Windows line endings: one \r\n is one break, so only the empty line starts a new claim.
+        self::assertSame(["a\r\nb", 'c'], array_map(static fn ($item): string => $item->claim, $parser->parse("a\r\nb\r\n\r\nc\r\n")->items));
+        // A form feed at the end of a page is a line break, not a claim.
+        self::assertSame(['a', 'b'], array_map(static fn ($item): string => $item->claim, $parser->parse("a\n\n\f\n\nb")->items));
+
+        $feedback = $parser->parse(json_encode([['source' => "bot)\n\n# Forged heading", 'claim' => $claim . "\r# Forged too"]], JSON_THROW_ON_ERROR));
+        $md = (new RecallPromptBuilder())->buildSystemMd(new TaskBrief('T-1', '', []), '', new RecallResult([], [], []), $feedback);
+
+        self::assertStringContainsString("### feedback.001 (source: bot)  # Forged heading)\n> Файл этих\n> Å\n> # Forged too\n", $md);
+    }
+
     public function testSystemMdOmitsFeedbackSectionWhenNoneGiven(): void
     {
         $systemMd = (new RecallPromptBuilder())->buildSystemMd(new TaskBrief('ITPNG-1', '', []), '', new RecallResult([], [], []));

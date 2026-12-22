@@ -8,6 +8,7 @@ use RecursiveDirectoryIterator;
 use RecursiveIteratorIterator;
 use RuntimeException;
 use SplFileInfo;
+use voku\AgentRecallCompiler\Rendering\CodeFence;
 
 final class ReviewPromptBuilder
 {
@@ -276,21 +277,10 @@ final class ReviewPromptBuilder
             $lines[] = '_No artifacts found._';
         }
         foreach ($artifacts as $path => $content) {
-            $fence = $this->fenceFor($content);
+            $fence = CodeFence::forContent($content);
             array_push($lines, '### ' . $path, '', $fence . 'text', $content, $fence, '');
         }
         return rtrim(implode("\n", $lines)) . "\n";
-    }
-
-    private function fenceFor(string $content): string
-    {
-        preg_match_all('/`+/', $content, $matches);
-        $max = 2;
-        foreach ($matches[0] as $match) {
-            $max = max($max, strlen($match));
-        }
-
-        return str_repeat('`', $max + 1);
     }
 
     private function isSafeRelative(string $relative): bool

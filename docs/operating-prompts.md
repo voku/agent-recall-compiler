@@ -63,6 +63,8 @@ $selectedId = (new BoundedChoiceValidator())->validate(
 // $selectedId is 'reproduce-before-fix' here, or null for none/invalid input.
 ```
 
+The task intent may have several lines. The builder then renders it in a code fence, so its text cannot add a candidate or an instruction to the prompt. A task of one line is rendered as it is.
+
 **Authority boundary:** The input candidate list must be built from the canonical owner catalog, not from model-generated IDs. The builder rejects sparse lists, duplicate IDs, malformed fields, and invalid candidate identifiers. The validator accepts only one literal `selected` JSON key containing `none` or a canonical in-range `cand_N`; malformed/duplicate/escaped fields fail closed. `null` means **no verified selection**, not necessarily an explicit semantic abstention. Keep transport failures separate.
 
 A selected ID is **context only**. It is neither a task approval nor authorization to modify files. Rendering or executing a selected recipe still requires the existing explicit `OperatingPromptRequest`, argument validation, and any applicable workflow-owner decisions. No production LLM adapter, implicit routing, or native memory service is bundled with this feature.

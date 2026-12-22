@@ -4,6 +4,7 @@ declare(strict_types=1);
 
 namespace voku\AgentRecallCompiler\Command;
 
+use ErrorException;
 use InvalidArgumentException;
 use LogicException;
 use RuntimeException;
@@ -19,6 +20,7 @@ use voku\AgentRecallCompiler\InlineTaskBriefResolver;
 use voku\AgentRecallCompiler\JsonTaskBriefResolver;
 use voku\AgentRecallCompiler\OperatingPromptOutcomeDraftAugmenter;
 use voku\AgentRecallCompiler\OperatingPromptRequest;
+use voku\AgentRecallCompiler\Output\CompiledRecallOutputPaths;
 use voku\AgentRecallCompiler\Provider\KanbanContextRecallProvider;
 use voku\AgentRecallCompiler\Provider\ItpSourceHintsRecallProvider;
 use voku\AgentRecallCompiler\Provider\LearningNoteRecallProvider;
@@ -170,9 +172,20 @@ final class CompileCommand
                 true,
                 $e->getMessage(),
             );
+            $earlierArtifacts = $this->unchangedArtifacts($outputDir);
             $this->writeFile($outputDir . '/meta.json', $blockedMeta);
+            // A blocked compile has no briefing. One left by an earlier compile would be read as the current one.
+            // An embedding program may turn the warning of unlink() into an ErrorException.
+            $failures = [];
+            foreach ($earlierArtifacts as $path) {
+                try {
+                    $this->removeFileIfPresent($path);
+                } catch (RuntimeException|ErrorException $removal) {
+                    $failures[] = $removal->getMessage();
+                }
+            }
 
-            throw $e;
+            throw $failures === [] ? $e : new RecallCompilationBlockedException(implode(' ', [$e->getMessage(), ...$failures]), 0, $e);
         }
 
         $verification = $this->compileVerification($task, $result, $compilation->facts, $mapIndex, $mapRoot, $mapPolicy);
@@ -522,13 +535,49 @@ final class CompileCommand
         }
     }
 
+    /**
+     * The immutable artifacts in the output directory that still match the hash their meta.json recorded.
+     * A file changed since then, one that cannot be read, a symbolic link and a file Recall did not write are not
+     * among them.
+     *
+     * @return list<string>
+     */
+    private function unchangedArtifacts(string $outputDir): array
+    {
+        $paths = new CompiledRecallOutputPaths($outputDir);
+        $meta = is_file($paths->identity()) && is_readable($paths->identity()) ? file_get_contents($paths->identity()) : false;
+        $decoded = $meta === false ? null : json_decode($meta, true);
+        $hashes = is_array($decoded) ? $decoded['output_hashes'] ?? null : null;
+        if (!is_array($hashes)) {
+            return [];
+        }
+
+        return array_values(array_filter(
+            [
+                $paths->briefing(),
+                $paths->reviewerBriefing(),
+                $paths->validationPlan(),
+                $paths->bundle(),
+                $paths->facts(),
+                $paths->selectionReport(),
+                $paths->verificationPlan(),
+                $paths->verificationKey(),
+            ],
+            static fn (string $path): bool => is_file($path)
+                && !is_link($path)
+                && is_readable($path)
+                && is_string($hashes[basename($path)] ?? null)
+                && hash_file('sha256', $path) === $hashes[basename($path)],
+        ));
+    }
+
     private function removeFileIfPresent(string $path): void
     {
         if (!file_exists($path) && !is_link($path)) {
             return;
         }
         if (!unlink($path)) {
-            throw new RuntimeException('Unable to remove stale verification artifact: ' . $path);
+            throw new RuntimeException('Unable to remove stale compile artifact: ' . $path);
         }
     }
 

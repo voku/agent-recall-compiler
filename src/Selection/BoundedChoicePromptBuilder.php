@@ -5,6 +5,7 @@ declare(strict_types=1);
 namespace voku\AgentRecallCompiler\Selection;
 
 use InvalidArgumentException;
+use voku\AgentRecallCompiler\Rendering\CodeFence;
 
 /**
  * Builds the bounded-choice prompt for optional LLM candidate reranking.
@@ -13,7 +14,8 @@ use InvalidArgumentException;
 final readonly class BoundedChoicePromptBuilder
 {
     /**
-     * @param string $taskIntent The user query or task description.
+     * @param string $taskIntent The user query or task description. Text of several lines is rendered in a code fence,
+     *                           so it cannot add a candidate or an instruction to the prompt.
      * @param list<array{id: string, title: string, description: string, purpose?: string}> $candidates
      * @param bool $enforceWorkflowApplicability Experimental opt-in; default preserves existing prompt and recorded benchmarks.
      *
@@ -24,6 +26,12 @@ final readonly class BoundedChoicePromptBuilder
         $task = trim($taskIntent);
         if ($task === '') {
             throw new InvalidArgumentException('task intent must not be empty');
+        }
+
+        // Without /u, \R would also match the byte 0x85 inside a UTF-8 character. Invalid UTF-8 is fenced as well.
+        if (preg_match('/\R/u', $task) !== 0) {
+            $fence = CodeFence::forContent($task);
+            $task = $fence . "text\n" . $task . "\n" . $fence;
         }
 
         $lines = [
