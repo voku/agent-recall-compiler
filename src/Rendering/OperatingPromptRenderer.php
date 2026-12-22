@@ -43,6 +43,32 @@ final readonly class OperatingPromptRenderer
     }
 
     /**
+     * The reviewer rendering: the same recipes with their floors, without the rules for constructing and carrying out
+     * a prompt. Those address the builder; next to a request to judge the finished change they contradict it.
+     *
+     * @param list<array<string, mixed>> $facts
+     */
+    public function renderForReviewer(array $facts): string
+    {
+        $md = [];
+        foreach ($facts as $fact) {
+            $payload = is_array($fact['payload'] ?? null) ? $fact['payload'] : [];
+            $level = $payload['level'] ?? null;
+            if (($fact['type'] ?? null) === 'operating_prompt' && ($level === 1 || $level === 2)) {
+                $this->appendPrompt($md, $fact, 'L' . $level);
+            }
+        }
+
+        return $md === [] ? '' : rtrim(implode("\n", [
+            '## Operating Prompts of the Build',
+            '',
+            'These task-selected recipes told the builder how to work. Do not carry them out and do not produce the prompt they ask for. Use their measurable floors and stopping conditions to judge the finished change.',
+            '',
+            ...$md,
+        ]));
+    }
+
+    /**
      * @param list<array<string, mixed>> $facts
      */
     private function renderL2(array $facts, bool $hasL1Contracts): string

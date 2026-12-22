@@ -27,7 +27,7 @@ final class ReviewPromptBuilder
         $lines = [
             '# L2 blind-spot analysis prompt for ' . $report->taskId,
             '',
-            'You are reviewing recall-compiler workflow artifacts. Use only the artifacts below as evidence.',
+            'You are reviewing recall-compiler workflow artifacts. Start from the artifacts below. When a probe needs more, read the repository without changing it. Evidence is an artifact below or a repository file you read; cite it by path.',
             'Expose missing validation, missing outcome logging, mismatched selected guidance, unsafe assumptions, and handoff gaps. Do not approve code or durable learning.',
             '',
             '## Deterministic preflight findings',
@@ -87,7 +87,10 @@ final class ReviewPromptBuilder
     private function collectArtifacts(string $taskId, string $outputDir): array
     {
         $artifacts = [];
-        foreach (['system.md', 'validation-plan.md', 'meta.json', 'recall-log.draft.json', 'feedback-assessment.draft.json'] as $name) {
+        // Both prompts ask for a review, so they embed the reviewer briefing. Outputs of older versions have only system.md.
+        $this->addArtifact($artifacts, $this->relative($outputDir) . '/system.reviewer.md');
+        $names = ['validation-plan.md', 'meta.json', 'recall-log.draft.json', 'feedback-assessment.draft.json'];
+        foreach ($artifacts === [] ? ['system.md', ...$names] : $names as $name) {
             $this->addArtifact($artifacts, $this->relative($outputDir) . '/' . $name);
         }
 
