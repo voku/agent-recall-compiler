@@ -106,7 +106,9 @@ final class FeedbackParser
      */
     private function itemsFromText(string $content): array
     {
-        $blocks = preg_split('/\R{2,}/', $content) ?: [$content];
+        // Not \R: without /u it also matches the byte 0x85 inside a UTF-8 character. The group is atomic, so that one
+        // \r\n does not count as two breaks.
+        $blocks = preg_split('/(?>\r\n|[\x0A-\x0D]){2,}/', $content) ?: [$content];
         $items = [];
         foreach ($blocks as $block) {
             $claim = trim($block);

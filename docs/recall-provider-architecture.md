@@ -117,7 +117,7 @@ Conditional artifacts are:
 - `verification-plan.json` and verifier-owned `verification-key.json` when a map index is supplied and the task has exactly one target; stale plan/key files are removed when the verification contract is not applicable;
 - `feedback-assessment.draft.json` when non-empty feedback input is supplied.
 
-A `RecallCompilationBlockedException` writes blocked `meta.json` and aborts before the normal successful artifact set. Invalid CLI/task input can fail earlier than that path.
+A `RecallCompilationBlockedException` writes blocked `meta.json` and aborts before the normal successful artifact set. It removes the unchanged hashed artifacts of an earlier compile from the same directory (see [CLI reference](cli-reference.md#generated-compile-artifacts)). Invalid CLI/task input can fail earlier than that path.
 
 ## Relevance tags, independent of directory layout
 

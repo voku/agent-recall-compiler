@@ -128,7 +128,7 @@ These are read-only APIs. Do not reconstruct `facts.json` paths, decode its priv
 
 ### Builder and reviewer briefings
 
-`CompiledRecallOutputReader::briefingForTask($recallRoot, $taskId)` returns the builder briefing (`system.md`) as a `CompiledRecallBriefing` (path, `sha256:` digest, content); it is unchanged. `reviewerBriefingForTask($recallRoot, $taskId)` returns the reviewer rendering of the same compilation (`system.reviewer.md`) the same way, after checking its content against the hash `meta.json` records:
+`CompiledRecallOutputReader::briefingForTask($recallRoot, $taskId)` returns the builder briefing (`system.md`) as a `CompiledRecallBriefing` (path, `sha256:` digest, content), or `null` when there is no briefing or the last compile was blocked. `reviewerBriefingForTask($recallRoot, $taskId)` returns the reviewer rendering of the same compilation (`system.reviewer.md`) the same way, after checking its content against the hash `meta.json` records:
 
 - `null` when no output exists or the output does not record a reviewer briefing — every output compiled before it existed. Such an output still reads and verifies as before.
 - A `RuntimeException` when the output records a reviewer briefing whose file is missing or does not match the recorded hash. `read()` reports the same file in `integrityFailures()`. Such an output is invalid; it is never treated as one without a reviewer briefing.

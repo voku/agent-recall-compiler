@@ -46,11 +46,14 @@ final readonly class CompiledRecallOutputReader
     /**
      * Return the compiled developer briefing for one task without exposing its
      * owner-private filename to the host.
+     *
+     * Null when no output or no briefing exists, and when the last compilation was
+     * blocked: a briefing file beside it belongs to an earlier compilation.
      */
     public function briefingForTask(string $recallRoot, string $taskId): ?CompiledRecallBriefing
     {
         $output = $this->readForTask($recallRoot, $taskId);
-        if ($output === null) {
+        if ($output === null || $output->isBlocked()) {
             return null;
         }
 

@@ -6,6 +6,19 @@ The format follows Keep a Changelog, and this project uses semantic versioning w
 
 ## [Unreleased]
 
+### Fixed
+
+- Embedded text can no longer leave its code block. A project document with a line of four backticks closed its fence in `system.md` and `system.reviewer.md`, and what followed read as a section of the briefing. The same held for guidance directives, source excerpts in the repository edit context, and the validation commands in `system.md` and `validation-plan.md`. The fence is now longer than any run of backticks in the text, as the review prompts already did. Text without such a run renders byte for byte as before; a directive or command that contains three backticks now gets a longer fence.
+- `BoundedChoicePromptBuilder` renders a task intent of several lines in a code fence, so its text can no longer add a candidate or a second `## Instructions` section to the prompt. The prompt for a task of one line is unchanged.
+- A blocked compile no longer leaves the briefing of an earlier compile in the output directory. It removes the artifacts that still match the hashes of the earlier `meta.json` (`system.md`, `system.reviewer.md`, `validation-plan.md`, `recall.bundle.json`, `facts.json`, `selection-report.json` and the verification files). Files changed since then, drafts, `compilation-receipt.json` and files Recall did not write stay. `CompiledRecallOutputReader::briefingForTask()` returns `null` for a blocked output, as `reviewerBriefingForTask()` already did.
+- `prompt approval-queue` renders the reason and the proposed rule of a candidate in a code fence, and every other value on one line. A candidate could add its own sections to the prompt that a person uses to approve it. A candidate whose `id` is not made of letters, digits, `.`, `_` and `-` is refused, because the prompt puts the id into the commands to copy.
+- Peer feedback keeps characters whose UTF-8 bytes include `0x85`, such as `Å` and the Cyrillic `х`. They counted as a line break, so the claim was cut inside the character and `system.md` was not valid UTF-8. A line break in the `source` of a feedback item no longer ends the untrusted section.
+- The redaction guard for the event history also refuses environment variables such as `DB_PASSWORD=x` and `OPENAI_API_KEY: "x"`, JSON fields such as `{"token": "x"}`, and an assignment such as `password=x` at the start of a later line or after a character such as `„`. These were written to the history before. An empty value, a reference such as `$KEY`, a placeholder such as `<key>` or `...`, and a JSON number such as `{"token": 5}` still pass in these forms, but not after a plain `password=` or `token:`, as before. The guard is the same as in `voku/agent-learning` and is not a secret scanner.
+
+### Documentation
+
+- `SECURITY.md` no longer says that compilation prevents prompt injection. Embedded text cannot leave its code block, but a model may still follow instructions in it, and `compile` does not scan for secrets.
+
 ## [0.31.3] - 2026-12-22
 
 ### Changed

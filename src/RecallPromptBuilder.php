@@ -6,6 +6,7 @@ namespace voku\AgentRecallCompiler;
 
 use DateTimeImmutable;
 use DateTimeInterface;
+use voku\AgentRecallCompiler\Rendering\CodeFence;
 use voku\AgentRecallCompiler\Rendering\EditContextRenderer;
 
 final class RecallPromptBuilder
@@ -248,9 +249,10 @@ final class RecallPromptBuilder
                     $md[] = '- **Excerpt**: deterministically truncated by the Git-tracked manifest.';
                 }
                 if ($content !== '') {
-                    $md[] = '````text';
+                    $fence = CodeFence::forContent($content, 4);
+                    $md[] = $fence . 'text';
                     $md[] = $content;
-                    $md[] = '````';
+                    $md[] = $fence;
                 }
                 $md[] = '';
             }
@@ -295,9 +297,10 @@ final class RecallPromptBuilder
                 $md[] = "";
                 $md[] = "#### Directive:";
                 if ($g->new !== null && trim($g->new) !== '') {
-                    $md[] = "```text";
+                    $fence = CodeFence::forContent($g->new);
+                    $md[] = $fence . "text";
                     $md[] = trim($g->new);
-                    $md[] = "```";
+                    $md[] = $fence;
                 } else {
                     $md[] = "*No new wording provided (Delete/Reject action).*";
                 }
@@ -328,9 +331,10 @@ final class RecallPromptBuilder
                 $md[] = "";
                 $md[] = "Required validation:";
                 foreach ($constraint->validationCommands as $command) {
-                    $md[] = "```bash";
+                    $fence = CodeFence::forContent($command);
+                    $md[] = $fence . "bash";
                     $md[] = $command;
-                    $md[] = "```";
+                    $md[] = $fence;
                 }
                 $md[] = "";
             }
@@ -367,8 +371,9 @@ final class RecallPromptBuilder
             $md[] = "";
             $index = 1;
             foreach ($feedback->items as $item) {
-                $md[] = sprintf("### feedback.%03d (source: %s)", $index, $item->source);
-                foreach (preg_split('/\R/', trim($item->claim)) ?: [trim($item->claim)] as $line) {
+                $md[] = sprintf("### feedback.%03d (source: %s)", $index, str_replace(["\r\n", "\r", "\n"], ' ', $item->source));
+                // Not \R: without /u it also matches the byte 0x85 inside a UTF-8 character.
+                foreach (preg_split('/\r\n|[\x0A-\x0D]/', trim($item->claim)) ?: [trim($item->claim)] as $line) {
                     $md[] = "> " . $line;
                 }
                 $md[] = "";
@@ -504,9 +509,10 @@ final class RecallPromptBuilder
             $md[] = "### Task Validation";
             $md[] = "";
             foreach ($task->validation as $command) {
-                $md[] = "```bash";
+                $fence = CodeFence::forContent($command);
+                $md[] = $fence . "bash";
                 $md[] = $command;
-                $md[] = "```";
+                $md[] = $fence;
                 $md[] = "";
             }
         }
@@ -518,9 +524,10 @@ final class RecallPromptBuilder
             $md[] = "### " . $this->formatEngine($engine);
             $md[] = "";
             foreach ($commands as $command) {
-                $md[] = "```bash";
+                $fence = CodeFence::forContent($command);
+                $md[] = $fence . "bash";
                 $md[] = $command;
-                $md[] = "```";
+                $md[] = $fence;
                 $md[] = "";
             }
             $md[] = "Required rule identifiers:";

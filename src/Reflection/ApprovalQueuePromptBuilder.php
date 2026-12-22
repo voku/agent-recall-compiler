@@ -5,6 +5,7 @@ declare(strict_types=1);
 namespace voku\AgentRecallCompiler\Reflection;
 
 use RuntimeException;
+use voku\AgentRecallCompiler\Rendering\CodeFence;
 
 /**
  * Renders the L2 prompt a human uses to decide a queue of candidate proposals.
@@ -22,6 +23,10 @@ use RuntimeException;
  * not contain it still has to be applied after approval. Presenting both as
  * one undifferentiated "approve?" queue is how a reviewer ends up rubber
  * stamping the half they cannot distinguish.
+ *
+ * The text of a candidate is what the reviewer judges, not part of the form: the
+ * reason and the rule stand in a code fence they cannot close, and every other
+ * value stays on its line.
  */
 final readonly class ApprovalQueuePromptBuilder
 {
@@ -42,7 +47,7 @@ final readonly class ApprovalQueuePromptBuilder
             'edit anything by itself. Rejecting one is a first-class outcome and needs a reason',
             'that a later reader can act on.',
             '',
-            sprintf('Learning root: %s', $learningRoot),
+            sprintf('Learning root: %s', $this->oneLine($learningRoot)),
             sprintf('Candidates: %d', count($candidates)),
             '',
         ];
@@ -67,14 +72,14 @@ final readonly class ApprovalQueuePromptBuilder
         $lines = [
             sprintf('## %d. %s', $position, $id),
             '',
-            sprintf('- action: %s -> %s', $this->string($candidate, 'action'), $this->string($candidate, 'target_type')),
-            sprintf('- target: %s', $target === '' ? '(none)' : $target),
-            sprintf('- pattern key: %s', $this->string($candidate, 'pattern_key')),
+            sprintf('- action: %s -> %s', $this->oneLine($this->string($candidate, 'action')), $this->oneLine($this->string($candidate, 'target_type'))),
+            sprintf('- target: %s', $target === '' ? '(none)' : $this->oneLine($target)),
+            sprintf('- pattern key: %s', $this->oneLine($this->string($candidate, 'pattern_key'))),
         ];
 
         $sources = $candidate['source_findings'] ?? [];
         if (is_array($sources) && $sources !== []) {
-            $lines[] = '- derived from: ' . implode(', ', array_filter($sources, 'is_string'));
+            $lines[] = '- derived from: ' . implode(', ', array_map($this->oneLine(...), array_filter($sources, 'is_string')));
         }
 
         if ($memory === null) {
@@ -88,12 +93,12 @@ final readonly class ApprovalQueuePromptBuilder
 
         $reason = $this->string($candidate, 'reason');
         if ($reason !== '') {
-            $lines = [...$lines, '', '### Why it was proposed', '', $reason];
+            $lines = [...$lines, '', '### Why it was proposed', '', ...$this->fenced($reason)];
         }
 
         $new = $this->string($candidate, 'new');
         if ($new !== '') {
-            $lines = [...$lines, '', '### Proposed rule', '', $new];
+            $lines = [...$lines, '', '### Proposed rule', '', ...$this->fenced($new)];
         }
 
         $validationCase = $candidate['validation_case'] ?? null;
@@ -102,7 +107,7 @@ final readonly class ApprovalQueuePromptBuilder
             foreach (['given', 'when', 'then'] as $key) {
                 $value = $validationCase[$key] ?? null;
                 if (is_string($value) && $value !== '') {
-                    $lines[] = sprintf('- %s: %s', $key, $value);
+                    $lines[] = sprintf('- %s: %s', $key, $this->oneLine($value));
                 }
             }
         }
@@ -112,7 +117,7 @@ final readonly class ApprovalQueuePromptBuilder
             $lines = [...$lines, '', '### Remaining uncertainty', ''];
             foreach ($uncertainty as $item) {
                 if (is_string($item) && $item !== '') {
-                    $lines[] = '- ' . $item;
+                    $lines[] = '- ' . $this->oneLine($item);
                 }
             }
         }
@@ -184,6 +189,10 @@ final readonly class ApprovalQueuePromptBuilder
                 throw new RuntimeException('Candidate proposal is not valid JSON: ' . $file);
             }
             /** @var array<string, mixed> $decoded */
+            // The reviewer copies the id into a shell with the commands below it.
+            if (preg_match('/\A[A-Za-z0-9][A-Za-z0-9._-]*\z/', $this->string($decoded, 'id')) !== 1) {
+                throw new RuntimeException('Candidate proposal has no valid id: ' . $file);
+            }
             $candidates[] = $decoded;
         }
 
@@ -217,6 +226,19 @@ final readonly class ApprovalQueuePromptBuilder
         }
 
         return null;
+    }
+
+    /** @return list<string> */
+    private function fenced(string $text): array
+    {
+        $fence = CodeFence::forContent($text);
+
+        return [$fence . 'text', $text, $fence];
+    }
+
+    private function oneLine(string $text): string
+    {
+        return str_replace(["\r\n", "\r", "\n"], ' ', $text);
     }
 
     /** @param array<string, mixed> $record */

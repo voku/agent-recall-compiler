@@ -76,6 +76,25 @@ final class CompiledRecallOutputReaderTest extends TestCase
         self::assertSame($content, $briefing->content);
     }
 
+    public function testBriefingBesideABlockedCompilationIsNotRead(): void
+    {
+        $root = $this->writeReviewerOutput("# Builder\n", "# Reviewer\n", advertise: true);
+        file_put_contents($root . '/ABC-123/meta.json', json_encode([
+            'schema_version' => '1.0',
+            'task_id' => 'ABC-123',
+            'compilation_id' => 'c-blocked',
+            'blocked' => true,
+            'block_reason' => 'conflict',
+            'output_hashes' => [],
+        ], JSON_THROW_ON_ERROR));
+
+        $reader = new CompiledRecallOutputReader();
+
+        self::assertNull($reader->briefingForTask($root, 'ABC-123'));
+        self::assertNull($reader->reviewerBriefingForTask($root, 'ABC-123'));
+        self::assertSame('conflict', $reader->readForTask($root, 'ABC-123')?->blockReason());
+    }
+
     public function testReviewerBriefingIsReadWithVerifiedContentNextToTheBuilderBriefing(): void
     {
         $root = $this->writeReviewerOutput("# Builder\n", "# Reviewer\n", advertise: true);

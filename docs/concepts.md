@@ -246,7 +246,7 @@ Conditional artifacts:
 
 `context_explain` is not another file. It is stored in `selection-report.json` and rendered into `system.md` when there are explainable items.
 
-Compilation fails closed when selected input cannot form a coherent trusted instruction set. A Recall selection conflict writes blocked `meta.json` and aborts before the successful artifact set is emitted; malformed CLI/task input can fail earlier. Empty guidance is also valid; Recall does not invent synthetic `none` guidance merely to make the artifacts look populated.
+Compilation fails closed when selected input cannot form a coherent trusted instruction set. A Recall selection conflict writes blocked `meta.json`, removes the unchanged hashed artifacts of an earlier compile from the same directory, and aborts before the successful artifact set is emitted; malformed CLI/task input can fail earlier. Empty guidance is also valid; Recall does not invent synthetic `none` guidance merely to make the artifacts look populated.
 
 ## Project documents and constraints
 

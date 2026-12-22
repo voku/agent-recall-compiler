@@ -129,11 +129,12 @@ final readonly class EditContextRenderer
         $lines[] = '';
 
         $content = is_string($slice['content'] ?? null) ? rtrim($slice['content']) : '';
-        $lines[] = '````php';
+        $fence = CodeFence::forContent($content, 4);
+        $lines[] = $fence . 'php';
         if ($content !== '') {
             $lines[] = $content;
         }
-        $lines[] = '````';
+        $lines[] = $fence;
         $lines[] = '';
     }
 
