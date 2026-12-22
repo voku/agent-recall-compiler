@@ -121,6 +121,37 @@ final class BlockedCompileOutputTest extends TestCase
         self::assertNull((new CompiledRecallOutputReader())->briefingForTask($this->root . '/recall', 'BLOCKED-1'));
     }
 
+    public function testABriefingThatCannotBeReadStaysButIsNotTheBriefing(): void
+    {
+        if (!function_exists('posix_geteuid') || posix_geteuid() === 0) {
+            self::markTestSkipped('Only an unprivileged user can see that a file cannot be read.');
+        }
+        foreach (['recorded', '"output_hashes": {"system.md": false}', 'unreadable'] as $hashes) {
+            $this->removeDirectory($this->output);
+            $this->compile('compilation.first');
+            if ($hashes === 'unreadable') {
+                chmod($this->output . '/meta.json', 0o200);
+            } elseif ($hashes !== 'recorded') {
+                file_put_contents($this->output . '/meta.json', '{' . $hashes . '}');
+            }
+            chmod($this->output . '/system.md', 0);
+            $level = error_reporting(E_ALL);
+            set_error_handler(static fn (int $type, string $message): bool => (error_reporting() & $type) !== 0 ? throw new \ErrorException($message, 0, $type) : true, E_WARNING);
+            try {
+                $this->compileBlocked('compilation.second');
+            } finally {
+                restore_error_handler();
+                error_reporting($level);
+            }
+
+            self::assertFileExists($this->output . '/system.md');
+            chmod($this->output . '/system.md', 0o644);
+            chmod($this->output . '/meta.json', 0o644);
+            self::assertNull((new CompiledRecallOutputReader())->briefingForTask($this->root . '/recall', 'BLOCKED-1'));
+            unlink($this->root . '/learning/proposals/approved/proposal.2026-06-18.002.json');
+        }
+    }
+
     public function testBlockedCompileKeepsFilesWithoutUsableEarlierMetadata(): void
     {
         foreach ([null, 'not JSON', '[]', '{"output_hashes":"x"}', '{"output_hashes":{"system.md":7}}'] as $meta) {

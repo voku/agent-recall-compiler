@@ -537,14 +537,15 @@ final class CompileCommand
 
     /**
      * The immutable artifacts in the output directory that still match the hash their meta.json recorded.
-     * A file changed since then, a symbolic link and a file Recall did not write are not among them.
+     * A file changed since then, one that cannot be read, a symbolic link and a file Recall did not write are not
+     * among them.
      *
      * @return list<string>
      */
     private function unchangedArtifacts(string $outputDir): array
     {
         $paths = new CompiledRecallOutputPaths($outputDir);
-        $meta = is_file($paths->identity()) ? file_get_contents($paths->identity()) : false;
+        $meta = is_file($paths->identity()) && is_readable($paths->identity()) ? file_get_contents($paths->identity()) : false;
         $decoded = $meta === false ? null : json_decode($meta, true);
         $hashes = is_array($decoded) ? $decoded['output_hashes'] ?? null : null;
         if (!is_array($hashes)) {
@@ -564,7 +565,9 @@ final class CompileCommand
             ],
             static fn (string $path): bool => is_file($path)
                 && !is_link($path)
-                && hash_file('sha256', $path) === ($hashes[basename($path)] ?? null),
+                && is_readable($path)
+                && is_string($hashes[basename($path)] ?? null)
+                && hash_file('sha256', $path) === $hashes[basename($path)],
         ));
     }
 
