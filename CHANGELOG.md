@@ -6,6 +6,10 @@ The format follows Keep a Changelog, and this project uses semantic versioning w
 
 ## [Unreleased]
 
+### Changed
+
+- The `agent-recall-consumer` skill calls `agent-loop setup paths` instead of `agent-loop init paths`. agent-loop drops the old name before 1.0 (voku/agent-loop#1868); `setup` exists since agent-loop 0.20.108.
+
 ## [0.31.2] - 2026-12-22
 
 ### Fixed
