@@ -6,6 +6,8 @@ The format follows Keep a Changelog, and this project uses semantic versioning w
 
 ## [Unreleased]
 
+## [0.31.4] - 2026-12-23
+
 ### Fixed
 
 - Embedded text can no longer leave its code block. A project document with a line of four backticks closed its fence in `system.md` and `system.reviewer.md`, and what followed read as a section of the briefing. The same held for guidance directives, source excerpts in the repository edit context, and the validation commands in `system.md` and `validation-plan.md`. The fence is now longer than any run of backticks in the text, as the review prompts already did. Text without such a run renders byte for byte as before; a directive or command that contains three backticks now gets a longer fence.
