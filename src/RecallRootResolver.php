@@ -18,7 +18,7 @@ final readonly class RecallRootResolver
     {
         $root = $this->pathResolver->resolve($explicitRoot);
         $activeConstraintsDir = 'constraints/active';
-        $projectRoot = $this->projectDirectory($root, $explicitRoot);
+        $projectRoot = $this->projectDirectory($root, $explicitRoot) ?? $this->normalize($root);
         $configPath = $root . '/config.json';
 
         if (is_file($configPath)) {
@@ -53,15 +53,32 @@ final readonly class RecallRootResolver
     /**
      * The directory of the project that uses a resolved learning root, whatever `project_root` its config.json names.
      *
-     * The learning root may be shared or linked, so the path that the caller gave and the working directory count too.
+     * Several projects may share a learning root or link to it. So a project that the caller names comes first, then the
+     * place of the learning root that the caller names, then the working directory, and then the learning root itself.
      */
-    public function projectDirectory(string $root, ?string $explicitRoot = null): string
+    public function projectDirectory(string $root, ?string $explicitRoot = null): ?string
     {
-        $directories = $explicitRoot === null || trim($explicitRoot) === ''
-            ? ['.', $root]
-            : [dirname($explicitRoot), $explicitRoot, $root, '.'];
+        if ($explicitRoot !== null && trim($explicitRoot) !== '') {
+            $named = realpath($explicitRoot);
+            if ($named !== false && $this->normalize($named) !== $this->normalize($root)) {
+                return $this->normalize($named);
+            }
+            // The path itself, because the learning root may be a link that leads elsewhere.
+            $parent = realpath(dirname($explicitRoot));
+            $project = $parent === false ? null : $this->projectAtDefaultPlace($parent . '/' . basename($explicitRoot));
+            if ($project !== null) {
+                return $project;
+            }
+        }
 
-        return $this->pathResolver->projectOf($root, $directories) ?? $this->defaultProjectRoot($root);
+        return $this->pathResolver->projectOf($root, ['.', $root]) ?? $this->projectAtDefaultPlace($root);
+    }
+
+    private function projectAtDefaultPlace(string $root): ?string
+    {
+        $project = $this->defaultProjectRoot($root);
+
+        return $project === $this->normalize($root) ? null : $project;
     }
 
     private function defaultProjectRoot(string $root): string

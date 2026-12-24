@@ -173,6 +173,39 @@ final class CheckoutLocationTest extends TestCase
         self::assertCount(1, array_unique($bundles));
     }
 
+    /** One file has one name, however a caller writes its path. */
+    public function testEveryWayToWriteAPathGivesTheSameName(): void
+    {
+        $project = $this->root . '/project';
+        mkdir($project . '/sub', 0o775, true);
+        mkdir($this->root . '/outside');
+        file_put_contents($this->root . '/outside/x.json', '{}');
+        file_put_contents($project . '/v1.json', '{}');
+        symlink('v1.json', $project . '/current.json');
+        symlink($this->root . '/outside', $project . '/linked');
+        symlink($project, $this->root . '/checkout');
+        $config = new RecallRootConfig($project . '/.agent-loop/learning', 'constraints/active', $project);
+        $previous = (string) getcwd();
+
+        try {
+            foreach (['current.json', 'linked/x.json', 'new/deep/s.sqlite'] as $file) {
+                foreach ([$project, $project . '/sub/..', $project . '/./sub/../', $this->root . '/checkout', $this->root . '/checkout/sub/..'] as $directory) {
+                    self::assertSame($file, $config->projectSourceRef($directory . '/' . $file));
+                }
+                foreach ([$project => $file, $project . '/sub' => '../' . $file, $this->root => 'project/' . $file] as $directory => $argument) {
+                    chdir($directory);
+                    self::assertSame($file, $config->projectSourceRef($config->resolveArgument($argument, mayBeMissing: true)), $directory);
+                }
+            }
+            self::assertSame('v1.json', $config->projectSourceRef($project . '/v1.json'));
+            self::assertSame($this->root . '/outside/x.json', $config->projectSourceRef($this->root . '/outside/x.json'));
+            chdir($project . '/linked');
+            self::assertSame('../v1.json', $config->resolveArgument('../v1.json'));
+        } finally {
+            chdir($previous);
+        }
+    }
+
     public function testSearchIndexBesideTheProjectKeepsItsPath(): void
     {
         $project = $this->root . '/first';
@@ -203,6 +236,26 @@ final class CheckoutLocationTest extends TestCase
             'agent-map search-index build --root=packages/a --index=../../.agent-loop/map/php-symbols.json --database=none.sqlite',
             $status['recovery_command'],
         );
+    }
+
+    public function testRecoveryCommandNamesARelativeSearchIndexBesideTheProject(): void
+    {
+        $project = $this->root . '/first';
+        $this->compile($project);
+        mkdir($project . '/packages/a', 0o775, true);
+        $config = new RecallRootConfig($project . '/.agent-loop/learning', 'constraints/active', $project);
+        $previous = (string) getcwd();
+
+        try {
+            chdir($project . '/packages');
+            self::assertSame('../first-cache/s.sqlite', $config->pathFrom($project, '../../first-cache/s.sqlite'));
+            self::assertSame('../../../first-cache/s.sqlite', $config->pathFrom($project . '/packages/a', '../../first-cache/s.sqlite'));
+            self::assertSame('../../.agent-loop/map/x.json', $config->pathFrom($project . '/packages/a', $project . '/.agent-loop/map/x.json'));
+            self::assertSame('x.json', $config->pathFrom($project . '/packages/a', 'a/x.json'));
+            self::assertSame($this->root . '/first-cache/s.sqlite', $config->pathFrom($project . '/packages/a', $this->root . '/first-cache/s.sqlite'));
+        } finally {
+            chdir($previous);
+        }
     }
 
     private function compileWithSearchIndex(string $project, string $mapRoot, string $searchIndex): string

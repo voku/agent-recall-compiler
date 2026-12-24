@@ -12,17 +12,19 @@ PHP code that creates `Command\OptionParser` itself now passes the command name 
 
 `source_ref` and `source_path` in `facts.json` and `recall.bundle.json` hold a path relative to the project root for every source below it. Before, they repeated the path that was passed to `compile`. Bundle hashes and map digests therefore change once for the same input. Code that opens such a path resolves it against the project root. Facts of a document manifest are unchanged: their `source_ref` is relative to the manifest, and `canonical_source_ref` in the payload is relative to the project root.
 
-The project root is the directory that has `.agent-loop/learning`, or whose `.agent-loop/init.json` names the learning root. This also holds for a learning root that is a link or lies outside the project. For a learning root that neither finds, set `project_root` in its `config.json`; without it Recall takes the learning root itself for the project root.
+The project root is the directory that has `.agent-loop/learning`, or whose `.agent-loop/init.json` names the learning root. This also holds for a learning root that is a link or lies outside the project. If several projects share one, the project is the one that `--root` names, or the one of the working directory. For a learning root that neither finds, set `project_root` in its `config.json`; without it Recall takes the learning root itself for the project root.
 
 ## `compile` finds a configured learning root
 
 Without `--root`, `compile` reads the learning root of the working directory, or of the nearest directory above it that has one, as `log-outcome` always did. A directory has a learning root if its `.agent-loop/init.json` names one, or if `.agent-loop/learning` exists. Before, `compile` only looked at `<cwd>/.agent-loop/learning`. In a nested project without a learning root, it now reads the one of the outer project, together with the `MEMORY.md` and `composer.json` there. To prevent that, create `.agent-loop/learning` in the nested project or pass `--root`.
 
-The content of a learning root no longer matters. Before, `log-outcome` and `RecallRootResolver` skipped one without `findings/`, `proposals/`, `history/` or `templates/`, and one that `init.json` names but that does not exist. `compile` now says that the named learning root does not exist and does not read another one.
+The search takes the nearest learning root whatever it holds. Before, `log-outcome` and `RecallRootResolver` skipped one without `findings/`, `proposals/`, `history/` or `templates/`, and one that `init.json` names but that does not exist. An `init.json` that is not valid JSON is now an error. `compile` prints the learning root that it read, or says that it does not exist.
+
+`--root` names a learning root if the directory has `findings/` or `proposals/`, and otherwise a project whose learning root is read. A project with a `history/` or `templates/` directory of its own no longer counts as a learning root.
 
 ## `review --root` names the project
 
-On the command line, relative paths of `review blindspots` and `review code` start from the project that `--root` names, by its directory or by its learning root. Before, they started from the learning root. A path below the learning root is still used if it has compiled output.
+On the command line, relative paths of `review blindspots` and `review code` start from the project that `--root` names, by its directory or by its learning root. Before, they started from the learning root. A path below the learning root is still used if it has compiled output and the project has none there. For a learning root that no project names, the output that `compile` wrote below the working directory is used.
 
 ## `review` reads the default directory of `compile`
 

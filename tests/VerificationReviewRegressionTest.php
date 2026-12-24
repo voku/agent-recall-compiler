@@ -257,6 +257,7 @@ final class VerificationReviewRegressionTest extends TestCase
     public static function callsThatCannotBeVerified(): iterable
     {
         yield 'method that the map does not declare' => [['method:ArrayObject::count'], 'phpstan_resolved'];
+        yield 'method of an unknown object' => [['unresolved:calls'], 'dynamic'];
         yield 'one of several methods' => [['method:Demo\\Repository\\UserRepository::persist', 'method:Demo\\Service\\UserService::save'], 'multiple_targets'];
     }
 
@@ -269,6 +270,17 @@ final class VerificationReviewRegressionTest extends TestCase
         $calls = $this->outgoingCallProbes($compiled);
         self::assertCount(1, $calls);
         self::assertStringEndsWith('3-3?', $calls[0]->question);
+    }
+
+    public function testAQuestionLeavesOutTheConstructorCalledAtTheSamePlace(): void
+    {
+        $compiled = $this->compileWithCallsOfCaller1([
+            RelationEntry::create('method:Demo\\Controller\\Caller1::submit', 'instantiates', ['class:Demo\\Service\\UserService'], 'src/Controller/Caller1.php', 3, 3, 'phpstan_resolved'),
+        ]);
+
+        $calls = $this->outgoingCallProbes($compiled);
+        self::assertCount(1, $calls);
+        self::assertStringEndsWith('3-3? Leave out constructors.', $calls[0]->question);
     }
 
     /** @param list<RelationEntry> $relations */

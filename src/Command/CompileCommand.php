@@ -339,9 +339,10 @@ final class CompileCommand
             fwrite(\STDOUT, sprintf("- compilation ID: %s\n", $compilationId));
             fwrite(\STDOUT, sprintf("- system.md (selected guidance: %d, selected constraints: %d)\n", count($result->selectedGuidance), count($result->selectedConstraints)));
             $hasLearningRoot = is_dir($rootConfig->root);
-            if (!$hasLearningRoot) {
-                fwrite(\STDOUT, sprintf("- no guidance was read: the learning root %s does not exist\n", $this->fromWorkingDirectory($rootConfig->root)));
-            }
+            $learningRoot = $this->fromWorkingDirectory($rootConfig->root);
+            fwrite(\STDOUT, $hasLearningRoot
+                ? sprintf("- learning root: %s\n", $learningRoot)
+                : sprintf("- no guidance was read: the learning root %s does not exist\n", $learningRoot));
             fwrite(\STDOUT, "- system.reviewer.md (reviewer rendering of the same compilation)\n");
             fwrite(\STDOUT, "- recall.bundle.json (canonical, replayable)\n");
             fwrite(\STDOUT, "- facts.json and selection-report.json\n");

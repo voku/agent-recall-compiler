@@ -123,21 +123,33 @@ final class ReviewCli
         }
         $directory = str_replace('\\', '/', $directory);
         $resolver = new RecallRootResolver();
-        $learningRoot = $resolver->resolve($root)->root;
-        $project = $learningRoot === $directory ? $resolver->projectDirectory($learningRoot, $root) : $directory;
+        $rootConfig = $resolver->resolve($root);
+        $learningRoot = $rootConfig->root;
+        $project = $resolver->projectDirectory($learningRoot, $root) ?? $rootConfig->projectRoot ?? $directory;
+        $workingDirectory = str_replace('\\', '/', (string) getcwd());
+        // `compile` writes below the working directory. That is the only clue if no project names the learning root.
+        $isUnclaimed = $project === $learningRoot;
 
-        // Output may lie below the learning root, where `--root` used to start every path.
-        if ($outputDir === '') {
-            if (is_file($project . '/' . self::compileDirectory($taskId) . '/meta.json')) {
-                return $project;
-            }
-            $outputDir = self::FORMER_DIRECTORY;
+        if (str_starts_with($outputDir, '/')) {
+            return match (true) {
+                str_starts_with($outputDir, $project . '/') => $project,
+                str_starts_with($outputDir, $learningRoot . '/') => $learningRoot,
+                $isUnclaimed && str_starts_with($outputDir, $workingDirectory . '/') => $workingDirectory,
+                default => $project,
+            };
         }
-        $isBelowLearningRoot = str_starts_with($outputDir, '/')
-            ? str_starts_with($outputDir, $learningRoot . '/')
-            : is_file($learningRoot . '/' . $outputDir . '/meta.json');
 
-        return $isBelowLearningRoot ? $learningRoot : $project;
+        // Output may also lie below the learning root, where `--root` used to start every path.
+        $directories = $outputDir === '' ? [self::compileDirectory($taskId), self::FORMER_DIRECTORY] : [$outputDir];
+        foreach ([$project, $learningRoot] as $workspace) {
+            foreach ($directories as $candidate) {
+                if (is_file($workspace . '/' . $candidate . '/meta.json')) {
+                    return $workspace;
+                }
+            }
+        }
+
+        return $isUnclaimed && is_file($workingDirectory . '/' . $directories[0] . '/meta.json') ? $workingDirectory : $project;
     }
 
     private function inWorkspace(string $workspacePath): self

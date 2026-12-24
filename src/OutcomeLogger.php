@@ -333,7 +333,7 @@ final class OutcomeLogger
         }
 
         $logged = new LoggedOutcome($compilationId, count($selectionEvents), count($outcomeEvents), count($operatingPromptEvents));
-        // The writer creates `history/`, and a directory that has one counts as a learning root.
+        // The writer creates `history/`, and an empty draft needs none.
         if (!$logged->isEmpty()) {
             $this->eventHistoryWriter->append($root, $selectionEvents, $outcomeEvents, $operatingPromptEvents);
         }

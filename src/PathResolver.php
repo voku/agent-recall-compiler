@@ -5,6 +5,7 @@ declare(strict_types=1);
 namespace voku\AgentRecallCompiler;
 
 use InvalidArgumentException;
+use RuntimeException;
 
 final class PathResolver
 {
@@ -19,7 +20,8 @@ final class PathResolver
             $real = realpath($path);
             $target = $real !== false ? str_replace('\\', '/', $real) : rtrim(str_replace('\\', '/', $path), '/');
 
-            return $this->learningRootOf($target) ?? $target;
+            // A repository of rules may be a project of its own too. Its rules are what the caller named.
+            return self::holdsRules($target) ? $target : $this->learningRootOf($target) ?? $target;
         }
 
         $cwd = getcwd();
@@ -57,7 +59,6 @@ final class PathResolver
 
     /**
      * What makes a directory a project: `.agent-loop/init.json` names its learning root, or it has the default one.
-     * The content of a learning root says nothing, because a project may have a `templates/` or `history/` too.
      */
     private function learningRootOf(string $directory): ?string
     {
@@ -71,6 +72,12 @@ final class PathResolver
         $real = realpath($learningRoot);
 
         return $real !== false ? str_replace('\\', '/', $real) : $learningRoot;
+    }
+
+    /** Whether a directory is a learning root itself. Not `history/` or `templates/`, which other projects have too. */
+    private static function holdsRules(string $directory): bool
+    {
+        return is_dir($directory . '/findings') || is_dir($directory . '/proposals');
     }
 
     /** @return iterable<string> */
@@ -91,14 +98,10 @@ final class PathResolver
             return null;
         }
 
-        $content = @file_get_contents($initJsonPath);
-        if (!is_string($content)) {
-            return null;
-        }
-
-        $decoded = json_decode($content, true);
+        // Without it, the rules of another project above this one could be read instead.
+        $decoded = json_decode((string) @file_get_contents($initJsonPath), true);
         if (!is_array($decoded)) {
-            return null;
+            throw new RuntimeException('project configuration is not a readable JSON object: ' . $initJsonPath);
         }
 
         $configured = $decoded['paths']['learning_root'] ?? null;

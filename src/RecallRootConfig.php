@@ -25,27 +25,8 @@ final readonly class RecallRootConfig
             return $sourceRef;
         }
 
-        $relative = self::below($this->projectRoot, $sourceRef);
-        if ($relative !== null) {
-            return $relative;
-        }
-
         // A reference that is already relative stays, because the working directory need not be the project root.
-        if (!self::isAbsolute($sourceRef)) {
-            return $sourceRef;
-        }
-
-        // The project root and the source may name the same directory through different links. A directory name may
-        // contain "#" too, so only the last one can start a fragment.
-        $fragment = strrchr($sourceRef, '#');
-        foreach ($fragment === false ? [''] : ['', $fragment] as $suffix) {
-            $path = $this->realPathInProject(substr($sourceRef, 0, strlen($sourceRef) - strlen($suffix)), mayBeMissing: true);
-            if ($path !== null) {
-                return self::below((string) realpath($this->projectRoot), $path) . $suffix;
-            }
-        }
-
-        return $sourceRef;
+        return self::isAbsolute($sourceRef) ? $this->inProject($sourceRef) ?? $sourceRef : $sourceRef;
     }
 
     /**
@@ -56,19 +37,101 @@ final readonly class RecallRootConfig
      */
     public function resolveArgument(string $path, bool $mayBeMissing = false): string
     {
-        return self::isAbsolute($path) ? $path : $this->realPathInProject($path, $mayBeMissing) ?? $path;
-    }
-
-    private function realPathInProject(string $path, bool $mayBeMissing): ?string
-    {
-        $root = realpath((string) $this->projectRoot);
-        $real = realpath($path);
-        if ($real === false && $mayBeMissing) {
-            $directory = realpath(dirname($path));
-            $real = $directory === false ? false : rtrim($directory, '/\\') . '/' . basename($path);
+        if (self::isAbsolute($path) || (!$mayBeMissing && !file_exists($path))) {
+            return $path;
         }
 
-        return $root === false || $real === false || self::below($root, $real) === null ? null : $real;
+        return $this->canonicalInProject($path) ?? $path;
+    }
+
+    /** Names a path for a command that reads it from a directory. An absolute path outside the project stays. */
+    public function pathFrom(string $directory, string $path): string
+    {
+        $target = $this->canonicalInProject($path);
+        if ($target === null && self::isAbsolute($path)) {
+            return $path;
+        }
+
+        $from = explode('/', trim($this->canonicalInProject($directory) ?? self::absolute($directory), '/'));
+        $to = explode('/', trim($target ?? self::absolute($path), '/'));
+        while ($from !== [] && $to !== [] && $from[0] === $to[0]) {
+            array_shift($from);
+            array_shift($to);
+        }
+
+        return implode('/', [...array_fill(0, count($from), '..'), ...$to]) ?: '.';
+    }
+
+    private function canonicalInProject(string $path): ?string
+    {
+        $relative = $this->inProject($path);
+        $root = realpath((string) $this->projectRoot);
+
+        return match (true) {
+            $relative === null || $root === false => null,
+            $relative === '.' => $root,
+            default => rtrim($root, '/\\') . '/' . $relative,
+        };
+    }
+
+    /**
+     * The path relative to the project root, or null for a path elsewhere.
+     *
+     * It is the text below the nearest directory that is the project root, so a link in the project keeps its own name
+     * and a missing file has one too, whichever link leads to the project.
+     */
+    private function inProject(string $path): ?string
+    {
+        if ($this->projectRoot === null || trim($this->projectRoot) === '') {
+            return null;
+        }
+        $root = realpath($this->projectRoot);
+        if ($root === false) {
+            return self::below($this->projectRoot, $path);
+        }
+
+        $path = self::absolute($path);
+        $real = null;
+        for ($directory = $path; ; $directory = dirname($directory)) {
+            $resolved = realpath($directory);
+            if ($resolved === $root) {
+                return self::below($directory, $path);
+            }
+            if ($resolved !== false) {
+                $real ??= $resolved . substr($path, strlen($directory));
+            }
+            if (dirname($directory) === $directory) {
+                break;
+            }
+        }
+
+        // A link elsewhere may lead to a directory in the project.
+        return $real === null ? null : self::below($root, $real);
+    }
+
+    /** An absolute path without `.` and `..`. */
+    private static function absolute(string $path): string
+    {
+        $given = self::isAbsolute($path) ? $path : getcwd() . '/' . $path;
+        $separated = DIRECTORY_SEPARATOR === '\\' ? str_replace('\\', '/', $given) : $given;
+        if (preg_match('~/(?:\.{0,2}/|\.{1,2}$)~', $separated) !== 1) {
+            return $given;
+        }
+
+        $parts = [];
+        foreach (explode('/', $separated) as $position => $part) {
+            if ($part === '..') {
+                $parts = count($parts) > 1 ? array_slice($parts, 0, -1) : $parts;
+            } elseif ($position === 0 || ($part !== '' && $part !== '.')) {
+                $parts[] = $part;
+            }
+        }
+        $absolute = implode('/', $parts) ?: '/';
+
+        // ".." after a link leaves the directory that the link leads to.
+        $real = realpath($given);
+
+        return $real === false || $real === realpath($absolute) ? $absolute : $real;
     }
 
     private static function isAbsolute(string $path): bool

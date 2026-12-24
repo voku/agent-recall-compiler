@@ -126,13 +126,22 @@ final readonly class KnowledgeProbeGenerator
         // A place where some called method cannot be verified has no question that a complete answer would pass.
         /** @var array<string, true> $unverifiablePlaces */
         $unverifiablePlaces = [];
+        /** @var array<string, true> $placesWithNew */
+        $placesWithNew = [];
+        foreach ($map->outgoing($targetId, 'instantiates') as $relation) {
+            $placesWithNew[$this->sourceRef($relation)] = true;
+        }
         foreach ($map->outgoing($targetId, 'calls') as $relation) {
+            $place = $this->sourceRef($relation);
             foreach ($relation->targetIds as $calledId) {
+                if (str_starts_with($calledId, 'unresolved:')) {
+                    $unverifiablePlaces[$place] = true;
+                }
                 if (!$this->isCanonicalMethodId($calledId)) {
                     continue;
                 }
                 if (!$this->isEligibleRelation($relation) || !$this->isEligibleMethodId($map, $calledId)) {
-                    $unverifiablePlaces[$this->sourceRef($relation)] = true;
+                    $unverifiablePlaces[$place] = true;
                     continue;
                 }
                 $candidates[] = $this->relationCandidate(
@@ -141,7 +150,8 @@ final readonly class KnowledgeProbeGenerator
                     priority: 60,
                     kind: 'outgoing_call',
                     targetId: $targetId,
-                    question: sprintf('Which canonical method is called by `%s` at %s?', $targetId, $this->sourceRef($relation)),
+                    question: sprintf('Which canonical method is called by `%s` at %s?', $targetId, $place)
+                        . (isset($placesWithNew[$place]) ? ' Leave out constructors.' : ''),
                     acceptedAnswer: $calledId,
                 );
             }

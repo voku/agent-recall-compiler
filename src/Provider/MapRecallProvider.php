@@ -227,19 +227,11 @@ final readonly class MapRecallProvider implements RecallProvider
             return $command;
         }
 
-        $fromMapRoot = static function (string $path) use ($rootConfig, $rootRef): string {
-            $ref = $rootConfig->projectSourceRef($path);
-            if ($ref === $path || $rootRef === '.') {
-                return $ref;
-            }
-
-            return str_starts_with($ref, $rootRef . '/')
-                ? substr($ref, strlen($rootRef) + 1)
-                : str_repeat('../', substr_count($rootRef, '/') + 1) . $ref;
-        };
-
-        return substr($command, 0, -strlen($arguments))
-            . self::searchIndexArguments($rootRef, $fromMapRoot($this->indexPath), $fromMapRoot((string) $this->searchDatabase));
+        return substr($command, 0, -strlen($arguments)) . self::searchIndexArguments(
+            $rootRef,
+            $rootConfig->pathFrom($mapRoot, $this->indexPath),
+            $rootConfig->pathFrom($mapRoot, (string) $this->searchDatabase),
+        );
     }
 
     private static function searchIndexArguments(string $root, string $index, string $database): string
