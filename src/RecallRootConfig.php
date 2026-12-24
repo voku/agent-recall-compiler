@@ -30,10 +30,11 @@ final readonly class RecallRootConfig
             return $sourceRef;
         }
 
-        // A "#" can also be part of a directory name. Only after a file, it starts a fragment, which is not a path.
+        // A fragment is not a path. A "#" starts one unless it is part of a file or directory name that exists.
         for ($hash = strpos($sourceRef, '#'); $hash !== false; $hash = strpos($sourceRef, '#', $hash + 1)) {
-            $file = substr($sourceRef, 0, $hash);
-            if (is_file($file)) {
+            if (!file_exists(substr($sourceRef, 0, $hash + strcspn($sourceRef, '/\\', $hash)))) {
+                $file = substr($sourceRef, 0, $hash);
+
                 return ($this->inProject($file) ?? $file) . substr($sourceRef, $hash);
             }
         }
