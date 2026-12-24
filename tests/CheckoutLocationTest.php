@@ -108,6 +108,8 @@ final class CheckoutLocationTest extends TestCase
         self::assertSame($this->root . '/project-other/a.json', $config->projectSourceRef($this->root . '/project-other/a.json'));
         self::assertSame('agent-learning:note.1', $config->projectSourceRef('agent-learning:note.1'));
         self::assertSame('inline', $config->projectSourceRef('inline'));
+        self::assertSame('\App\Greeter', $config->projectSourceRef('\App\Greeter'));
+        self::assertSame('{"a":"b"}', $config->resolveArgument('{"a":"b"}'));
 
         $parentOfWorkingDirectory = new RecallRootConfig($this->root, 'constraints/active', dirname((string) getcwd()));
         self::assertFileExists('composer.json');
@@ -150,30 +152,80 @@ final class CheckoutLocationTest extends TestCase
     public function testMissingSearchIndexIsNamedRelativeToTheProjectRoot(): void
     {
         $bundles = [];
-        foreach (['/first', '/some/second'] as $directory) {
+        foreach (['/first', '/some/second', '/with space', '/c#', "/it's"] as $directory) {
             $project = $this->root . $directory;
             $this->compile($project);
-            $result = (new RecallCompiler())->compile(new CompileRequest(
-                learningRoot: $project . '/.agent-loop/learning',
-                taskBrief: $project . '/brief.json',
-                outputDirectory: $project . '/out',
-                operatingPromptManifests: [$project . '/prompts.json'],
-                mapIndex: $project . '/.agent-loop/map/php-symbols.json',
-                mapRoot: $project,
-                mapSearchIndex: $project . '/.agent-loop/map/none.sqlite',
-                compilationId: 'compilation.DEMO-1',
-            ));
-            $bundles[] = $result->bundleSha256;
+            $output = $this->compileWithSearchIndex($project, '', '.agent-loop/map/none.sqlite');
+            $bundles[] = hash_file('sha256', $output . '/recall.bundle.json');
             foreach (['facts.json', 'recall.bundle.json', 'system.md'] as $artifact) {
-                self::assertStringNotContainsString($this->root, (string) file_get_contents($result->outputDirectory . '/' . $artifact), $artifact);
+                self::assertStringNotContainsString($this->root, (string) file_get_contents($output . '/' . $artifact), $artifact);
             }
-            self::assertStringContainsString(
+            $status = $this->searchStatus($output);
+            self::assertSame('.agent-loop/map/none.sqlite', $status['database_path']);
+            self::assertSame('Search index is absent: .agent-loop/map/none.sqlite', $status['message']);
+            self::assertSame(
                 'agent-map search-index build --root=. --index=.agent-loop/map/php-symbols.json --database=.agent-loop/map/none.sqlite',
-                (string) file_get_contents($result->outputDirectory . '/facts.json'),
+                $status['recovery_command'],
             );
+            self::assertSame($status['message'] . ' Recovery: ' . $status['recovery_command'], $status['reason']);
         }
 
-        self::assertSame($bundles[0], $bundles[1]);
+        self::assertCount(1, array_unique($bundles));
+    }
+
+    public function testSearchIndexBesideTheProjectKeepsItsPath(): void
+    {
+        $project = $this->root . '/first';
+        $this->compile($project);
+        mkdir($this->root . '/first-cache');
+
+        $status = $this->searchStatus($this->compileWithSearchIndex($project, '', $this->root . '/first-cache/none.sqlite'));
+
+        self::assertSame($this->root . '/first-cache/none.sqlite', $status['database_path']);
+        self::assertSame(
+            'agent-map search-index build --root=. --index=.agent-loop/map/php-symbols.json --database=' . $this->root . '/first-cache/none.sqlite',
+            $status['recovery_command'],
+        );
+    }
+
+    /** agent-map reads `--index` and `--database` from the directory that `--root` names. */
+    public function testRecoveryCommandOfASubPackageStartsInThatPackage(): void
+    {
+        $project = $this->root . '/first';
+        $this->compile($project);
+        mkdir($project . '/packages/a/src', 0o775, true);
+        copy($project . '/src/Greeter.php', $project . '/packages/a/src/Greeter.php');
+
+        $status = $this->searchStatus($this->compileWithSearchIndex($project, '/packages/a', 'packages/a/none.sqlite'));
+
+        self::assertSame('packages/a/none.sqlite', $status['database_path']);
+        self::assertSame(
+            'agent-map search-index build --root=packages/a --index=../../.agent-loop/map/php-symbols.json --database=none.sqlite',
+            $status['recovery_command'],
+        );
+    }
+
+    private function compileWithSearchIndex(string $project, string $mapRoot, string $searchIndex): string
+    {
+        return (new RecallCompiler())->compile(new CompileRequest(
+            learningRoot: $project . '/.agent-loop/learning',
+            taskBrief: $project . '/brief.json',
+            outputDirectory: $project . '/out',
+            operatingPromptManifests: [$project . '/prompts.json'],
+            mapIndex: $project . '/.agent-loop/map/php-symbols.json',
+            mapRoot: $project . $mapRoot,
+            mapSearchIndex: str_starts_with($searchIndex, '/') ? $searchIndex : $project . '/' . $searchIndex,
+            compilationId: 'compilation.DEMO-1',
+        ))->outputDirectory;
+    }
+
+    /** @return array<string, mixed> */
+    private function searchStatus(string $output): array
+    {
+        /** @var array{facts: list<array{id: string, payload: array<string, mixed>}>} $facts */
+        $facts = json_decode((string) file_get_contents($output . '/facts.json'), true, 512, JSON_THROW_ON_ERROR);
+
+        return array_column($facts['facts'], 'payload', 'id')['map.search.status'];
     }
 
     private function compileFrom(string $directory, string $brief, string $prefix, string $mapRoot): string

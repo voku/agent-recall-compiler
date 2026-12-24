@@ -11,7 +11,7 @@ final class PathResolver
     private const string DEFAULT_LEARNING_ROOT = '.agent-loop/learning';
 
     /**
-     * Resolve a path. If null, auto-discovers the canonical learning root by searching up from CWD.
+     * Resolve a learning root, or the one of a project directory. If null, search the project upwards from CWD.
      */
     public function resolve(?string $path = null): string
     {
@@ -19,23 +19,7 @@ final class PathResolver
             $real = realpath($path);
             $target = $real !== false ? str_replace('\\', '/', $real) : rtrim(str_replace('\\', '/', $path), '/');
 
-            if (is_dir($target) && !$this->isLearningRoot($target)) {
-                $configured = $this->configuredLearningRootFromInitJson($target);
-                if ($configured !== null && is_dir($configured) && $this->isLearningRoot($configured)) {
-                    $realConfigured = realpath($configured);
-
-                    return $realConfigured !== false ? str_replace('\\', '/', $realConfigured) : $configured;
-                }
-
-                $candidate = $target . '/' . self::DEFAULT_LEARNING_ROOT;
-                if (is_dir($candidate) && $this->isLearningRoot($candidate)) {
-                    $realCandidate = realpath($candidate);
-
-                    return $realCandidate !== false ? str_replace('\\', '/', $realCandidate) : $candidate;
-                }
-            }
-
-            return $target;
+            return $this->learningRootOf($target) ?? $target;
         }
 
         $cwd = getcwd();
@@ -43,56 +27,61 @@ final class PathResolver
             throw new InvalidArgumentException('cannot resolve current working directory');
         }
 
-        $dir = str_replace('\\', '/', $cwd);
-        while (true) {
-            $configured = $this->configuredLearningRootFromInitJson($dir);
-            if ($configured !== null && is_dir($configured) && $this->isLearningRoot($configured)) {
-                $real = realpath($configured);
-
-                return $real !== false ? str_replace('\\', '/', $real) : $configured;
+        foreach ($this->upwardsFrom($cwd) as $directory) {
+            $learningRoot = $this->learningRootOf($directory);
+            if ($learningRoot !== null) {
+                return $learningRoot;
             }
-
-            $candidate = $dir . '/' . self::DEFAULT_LEARNING_ROOT;
-            if (is_dir($candidate) && $this->isLearningRoot($candidate)) {
-                $real = realpath($candidate);
-
-                return $real !== false ? str_replace('\\', '/', $real) : $candidate;
-            }
-
-            $parent = dirname($dir);
-            if ($parent === $dir) {
-                break;
-            }
-            $dir = str_replace('\\', '/', $parent);
         }
 
         return str_replace('\\', '/', $cwd . '/' . self::DEFAULT_LEARNING_ROOT);
     }
 
     /**
-     * The directory at or above one of the given ones whose `.agent-loop/init.json` names this learning root.
+     * The project that a learning root belongs to: the first directory, at or above one of the given ones, that has it.
      *
      * @param list<string> $directories
      */
-    public function projectConfiguring(string $learningRoot, array $directories): ?string
+    public function projectOf(string $learningRoot, array $directories): ?string
     {
-        $learningRoot = realpath($learningRoot);
-        if ($learningRoot === false) {
-            return null;
-        }
-        foreach ($directories as $directory) {
-            $directory = realpath($directory);
-            while ($directory !== false) {
-                $configured = $this->configuredLearningRootFromInitJson($directory);
-                if ($configured !== null && realpath($configured) === $learningRoot) {
-                    return str_replace('\\', '/', $directory);
+        foreach ($directories as $start) {
+            foreach ($this->upwardsFrom($start) as $directory) {
+                if ($this->learningRootOf($directory) === $learningRoot) {
+                    return $directory;
                 }
-                $parent = dirname($directory);
-                $directory = $parent === $directory ? false : $parent;
             }
         }
 
         return null;
+    }
+
+    /**
+     * What makes a directory a project: `.agent-loop/init.json` names its learning root, or it has the default one.
+     * The content of a learning root says nothing, because a project may have a `templates/` or `history/` too.
+     */
+    private function learningRootOf(string $directory): ?string
+    {
+        $learningRoot = $this->configuredLearningRootFromInitJson($directory);
+        if ($learningRoot === null) {
+            $learningRoot = $directory . '/' . self::DEFAULT_LEARNING_ROOT;
+            if (!is_dir($learningRoot)) {
+                return null;
+            }
+        }
+        $real = realpath($learningRoot);
+
+        return $real !== false ? str_replace('\\', '/', $real) : $learningRoot;
+    }
+
+    /** @return iterable<string> */
+    private function upwardsFrom(string $directory): iterable
+    {
+        $directory = realpath($directory);
+        while ($directory !== false) {
+            yield str_replace('\\', '/', $directory);
+            $parent = dirname($directory);
+            $directory = $parent === $directory ? false : $parent;
+        }
     }
 
     private function configuredLearningRootFromInitJson(string $projectDirectory): ?string
@@ -123,13 +112,5 @@ final class PathResolver
         }
 
         return rtrim(str_replace('\\', '/', $projectDirectory . '/' . $configured), '/');
-    }
-
-    private function isLearningRoot(string $path): bool
-    {
-        return is_dir($path . '/findings')
-            || is_dir($path . '/proposals')
-            || is_dir($path . '/history')
-            || is_dir($path . '/templates');
     }
 }

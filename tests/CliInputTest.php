@@ -317,6 +317,153 @@ final class CliInputTest extends TestCase
         self::assertDirectoryDoesNotExist($this->root . '/history');
     }
 
+    public function testKanbanContextMayBeInlineJson(): void
+    {
+        [$exit, , $stderr] = $this->recall([
+            'compile', '--task', 'DEMO-1', '--description', 'Greet', '--file', 'src/Greeter.php',
+            '--kanban-context', '{"schema_version":"1.0","task_id":"DEMO-1","source":{"path":"TODO.md","revision":"1"},"card":{"title":"Greet"}}',
+        ]);
+
+        self::assertSame(0, $exit, $stderr);
+        self::assertSame('TODO.md', $this->sources('/.agent-loop/recall/DEMO-1')['kanban.DEMO-1'] ?? null);
+    }
+
+    /** A learning root is the nearest one that exists or is configured, whatever it holds. */
+    #[DataProvider('innerLearningRoots')]
+    public function testTheNearestLearningRootIsRead(string $configured, string $directory, string $expected): void
+    {
+        $this->guidance('.agent-loop/learning');
+        mkdir($this->root . '/inner/' . ($directory === '' ? 'src' : $directory), 0o775, true);
+        if ($configured !== '') {
+            if (!is_dir($this->root . '/inner/.agent-loop')) {
+                mkdir($this->root . '/inner/.agent-loop');
+            }
+            file_put_contents($this->root . '/inner/.agent-loop/init.json', json_encode(['paths' => ['learning_root' => $configured]], JSON_THROW_ON_ERROR));
+        }
+
+        foreach ([[], ['--root', '.']] as $rootOption) {
+            [$exit, $stdout, $stderr] = $this->recall(['compile', '--task', 'DEMO-1', '--description', 'Greet', '--file', 'src/Greeter.php', ...$rootOption], '/inner');
+
+            self::assertSame(0, $exit, $stderr);
+            self::assertStringContainsString($expected, $stdout);
+        }
+    }
+
+    /** @return iterable<string, array{string, string, string}> */
+    public static function innerLearningRoots(): iterable
+    {
+        $noRule = "(selected guidance: 0, selected constraints: 0)\n- system.reviewer.md";
+        yield 'empty' => ['', '.agent-loop/learning', $noRule];
+        yield 'only constraints' => ['', '.agent-loop/learning/constraints/active', $noRule];
+        yield 'configured, only constraints' => ['rules', 'rules/constraints/active', $noRule];
+        yield 'configured, missing' => ['rules', '', '- no guidance was read: the learning root rules does not exist'];
+    }
+
+    public function testAProjectWithoutALearningRootReadsTheOneAboveIt(): void
+    {
+        $this->guidance('.agent-loop/learning');
+        mkdir($this->root . '/inner');
+
+        [$exit, $stdout, $stderr] = $this->recall(['compile', '--task', 'DEMO-1', '--description', 'Greet', '--file', 'src/Greeter.php'], '/inner');
+
+        self::assertSame(0, $exit, $stderr);
+        self::assertStringContainsString('selected guidance: 1', $stdout);
+        self::assertSame('composer.json', $this->sources('/inner/.agent-loop/recall/DEMO-1')['project.capabilities'] ?? null);
+    }
+
+    #[DataProvider('outsideLearningRoots')]
+    public function testALearningRootOutsideTheProjectBelongsToTheProjectThatUsesIt(bool $linked, string $root): void
+    {
+        $this->guidance('shared');
+        mkdir($this->root . '/app/tools', 0o775, true);
+        mkdir($this->root . '/app/.agent-loop');
+        rename($this->root . '/tools/check.php', $this->root . '/app/tools/check.php');
+        rename($this->root . '/composer.json', $this->root . '/app/composer.json');
+        unlink($this->root . '/.agent-loop/init.json');
+        if ($linked) {
+            symlink($this->root . '/shared', $this->root . '/app/.agent-loop/learning');
+        } else {
+            file_put_contents($this->root . '/app/.agent-loop/init.json', '{"paths":{"learning_root":"../shared"}}');
+        }
+
+        [$exit, $stdout, $stderr] = $this->recall([
+            'compile', '--task', 'DEMO-1', '--description', 'Greet', '--file', 'src/Greeter.php', ...($root === '' ? [] : ['--root', $root]),
+        ], '/app');
+
+        self::assertSame(0, $exit, $stderr);
+        self::assertStringContainsString('selected guidance: 1', $stdout);
+        self::assertSame('composer.json', $this->sources('/app/.agent-loop/recall/DEMO-1')['project.capabilities'] ?? null);
+    }
+
+    /** @return iterable<string, array{bool, string}> */
+    public static function outsideLearningRoots(): iterable
+    {
+        foreach (['', '.', '../shared'] as $root) {
+            yield 'configured, --root ' . $root => [false, $root];
+            yield 'linked, --root ' . $root => [true, $root];
+        }
+        yield 'linked, --root .agent-loop/learning' => [true, '.agent-loop/learning'];
+    }
+
+    /** @param list<string> $output */
+    #[DataProvider('outputsBelowTheLearningRoot')]
+    public function testReviewStillFindsOutputBelowTheLearningRoot(string $directory, string $root, array $output): void
+    {
+        $this->guidance('.agent-loop/learning');
+        [$exit, , $stderr] = $this->recall([
+            'compile', '--task', 'DEMO-1', '--description', 'Greet', '--file', 'src/Greeter.php', '--output-dir', '.agent-loop/learning/' . $directory,
+        ]);
+        self::assertSame(0, $exit, $stderr);
+        $before = scandir($this->root);
+
+        [$exit, $stdout, $stderr] = $this->recall(['review', 'blindspots', 'DEMO-1', '--root', $root, ...$output]);
+
+        self::assertSame(0, $exit, $stdout . $stderr);
+        self::assertFileExists($this->root . '/.agent-loop/learning/' . $directory . '/reviews/DEMO-1.blindspots.md');
+        self::assertSame($before, scandir($this->root));
+    }
+
+    /** @return iterable<string, array{string, string, list<string>}> */
+    public static function outputsBelowTheLearningRoot(): iterable
+    {
+        foreach (['.', '.agent-loop/learning'] as $root) {
+            yield 'relative, --root ' . $root => ['recall/DEMO-1', $root, ['--output-dir', 'recall/DEMO-1']];
+            yield 'default, --root ' . $root => ['.agent-recall/current', $root, []];
+        }
+    }
+
+    public function testReviewFindsTheOutputWhenTheProjectRootIsASubPackage(): void
+    {
+        $this->guidance('.agent-loop/learning');
+        mkdir($this->root . '/packages/a/tools', 0o775, true);
+        rename($this->root . '/tools/check.php', $this->root . '/packages/a/tools/check.php');
+        file_put_contents($this->root . '/.agent-loop/learning/config.json', '{"schema_version":"1.0","project_root":"../../packages/a"}');
+        $compile = ['compile', '--task', 'DEMO-1', '--description', 'Greet', '--file', 'src/Greeter.php'];
+        [$exit, , $stderr] = $this->recall($compile);
+        self::assertSame(0, $exit, $stderr);
+        $below = $this->root . '/.agent-loop/learning/recall/DEMO-1';
+        [$exit, , $stderr] = $this->recall([...$compile, '--output-dir', $below]);
+        self::assertSame(0, $exit, $stderr);
+
+        foreach (['.', '.agent-loop/learning'] as $root) {
+            foreach ([[], ['--output-dir', $this->root . '/.agent-loop/recall/DEMO-1'], ['--output-dir', $below]] as $output) {
+                [$exit, $stdout, $stderr] = $this->recall(['review', 'blindspots', 'DEMO-1', '--root', $root, ...$output]);
+                self::assertSame(0, $exit, $root . ' ' . implode(' ', $output) . "\n" . $stdout . $stderr);
+            }
+        }
+        self::assertDirectoryDoesNotExist($this->root . '/packages/a/.agent-loop');
+        self::assertDirectoryDoesNotExist($this->root . '/packages/a/.agent-recall');
+    }
+
+    /** @return array<string, string> */
+    private function sources(string $output): array
+    {
+        /** @var array{facts: list<array{id: string, source_ref: string}>} $facts */
+        $facts = json_decode((string) file_get_contents($this->root . $output . '/facts.json'), true, 512, JSON_THROW_ON_ERROR);
+
+        return array_column($facts['facts'], 'source_ref', 'id');
+    }
+
     private function guidance(string $learningRoot): void
     {
         mkdir($this->root . '/' . $learningRoot . '/proposals/approved', 0o775, true);
@@ -475,13 +622,13 @@ final class CliInputTest extends TestCase
      * @param list<string> $arguments
      * @return array{int, string, string}
      */
-    private function recall(array $arguments): array
+    private function recall(array $arguments, string $directory = ''): array
     {
         $process = proc_open(
             [PHP_BINARY, dirname(__DIR__) . '/bin/agent-recall-compiler', ...$arguments],
             [1 => ['pipe', 'w'], 2 => ['pipe', 'w']],
             $pipes,
-            $this->root,
+            $this->root . $directory,
         );
         self::assertIsResource($process);
         $stdout = (string) stream_get_contents($pipes[1]);

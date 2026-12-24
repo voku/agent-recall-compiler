@@ -18,11 +18,7 @@ final readonly class RecallRootResolver
     {
         $root = $this->pathResolver->resolve($explicitRoot);
         $activeConstraintsDir = 'constraints/active';
-        $projectRoot = $this->defaultProjectRoot($root);
-        if ($projectRoot === $this->normalize($root)) {
-            // Not at the default place. The project that names this learning root in its init.json owns it.
-            $projectRoot = $this->pathResolver->projectConfiguring($root, [$explicitRoot ?? '.', $root]) ?? $projectRoot;
-        }
+        $projectRoot = $this->projectDirectory($root, $explicitRoot);
         $configPath = $root . '/config.json';
 
         if (is_file($configPath)) {
@@ -52,6 +48,20 @@ final readonly class RecallRootResolver
         }
 
         return new RecallRootConfig($root, $activeConstraintsDir, $projectRoot);
+    }
+
+    /**
+     * The directory of the project that uses a resolved learning root, whatever `project_root` its config.json names.
+     *
+     * The learning root may be shared or linked, so the path that the caller gave and the working directory count too.
+     */
+    public function projectDirectory(string $root, ?string $explicitRoot = null): string
+    {
+        $directories = $explicitRoot === null || trim($explicitRoot) === ''
+            ? ['.', $root]
+            : [dirname($explicitRoot), $explicitRoot, $root, '.'];
+
+        return $this->pathResolver->projectOf($root, $directories) ?? $this->defaultProjectRoot($root);
     }
 
     private function defaultProjectRoot(string $root): string

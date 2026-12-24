@@ -152,17 +152,9 @@ final readonly class MapRecallProvider implements RecallProvider
 
         $readiness = (new SearchReadinessInspector())->inspect($map, $this->indexPath, $this->searchDatabase);
         if (!$readiness->isReady()) {
-            // agent-map writes the paths it was given into its texts. Name them as every other source is named; the
-            // command then runs in the project root.
-            $names = [];
-            foreach ([$map->root, $this->indexPath, $this->searchDatabase] as $path) {
-                $name = $rootConfig->projectSourceRef($path);
-                if ($name !== $path) {
-                    $names[$path] = $name;
-                }
-            }
-            $message = $readiness->message === null ? null : strtr($readiness->message, $names);
-            $recoveryCommand = $readiness->recoveryCommand === null ? null : strtr($readiness->recoveryCommand, $names);
+            $databaseRef = $rootConfig->projectSourceRef($this->searchDatabase);
+            $message = $readiness->message === null ? null : str_replace($this->searchDatabase, $databaseRef, $readiness->message);
+            $recoveryCommand = $readiness->recoveryCommand === null ? null : $this->projectRecoveryCommand($readiness->recoveryCommand, $map->root, $rootConfig);
             $reason = $message ?? 'Search readiness is not established.';
             if ($recoveryCommand !== null) {
                 $reason .= ' Recovery: ' . $recoveryCommand;
@@ -174,7 +166,7 @@ final readonly class MapRecallProvider implements RecallProvider
                 [
                     'reason_code' => $readiness->reason,
                     'message' => $message,
-                    'database_path' => strtr($readiness->databasePath, $names),
+                    'database_path' => $databaseRef,
                     'map_snapshot' => $readiness->mapSnapshot,
                     'search_index_snapshot' => $readiness->searchSnapshot,
                     'recovery_command' => $recoveryCommand,
@@ -219,6 +211,46 @@ final readonly class MapRecallProvider implements RecallProvider
                 'results' => $hits,
             ],
         )];
+    }
+
+    /**
+     * The command of agent-map with the paths it was given, for a run in the project root.
+     *
+     * agent-map reads `--index` and `--database` from the directory that `--root` names. A command of another form, and
+     * one for a map root outside the project, stays as it is.
+     */
+    private function projectRecoveryCommand(string $command, string $mapRoot, RecallRootConfig $rootConfig): string
+    {
+        $arguments = self::searchIndexArguments($mapRoot, $this->indexPath, (string) $this->searchDatabase);
+        $rootRef = $rootConfig->projectSourceRef($mapRoot);
+        if ($rootRef === $mapRoot || !str_ends_with($command, $arguments)) {
+            return $command;
+        }
+
+        $fromMapRoot = static function (string $path) use ($rootConfig, $rootRef): string {
+            $ref = $rootConfig->projectSourceRef($path);
+            if ($ref === $path || $rootRef === '.') {
+                return $ref;
+            }
+
+            return str_starts_with($ref, $rootRef . '/')
+                ? substr($ref, strlen($rootRef) + 1)
+                : str_repeat('../', substr_count($rootRef, '/') + 1) . $ref;
+        };
+
+        return substr($command, 0, -strlen($arguments))
+            . self::searchIndexArguments($rootRef, $fromMapRoot($this->indexPath), $fromMapRoot((string) $this->searchDatabase));
+    }
+
+    private static function searchIndexArguments(string $root, string $index, string $database): string
+    {
+        $arguments = '';
+        foreach (['root' => $root, 'index' => $index, 'database' => $database] as $name => $value) {
+            $arguments .= ' --' . $name . '='
+                . (preg_match('#^[A-Za-z0-9_@%+=:,./-]+$#', $value) === 1 ? $value : escapeshellarg($value));
+        }
+
+        return $arguments;
     }
 
     /** @param array<string, mixed> $extra */

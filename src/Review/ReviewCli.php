@@ -13,6 +13,8 @@ use voku\AgentRecallCompiler\RecallRootResolver;
 
 final class ReviewCli
 {
+    private const string FORMER_DIRECTORY = '.agent-recall/current';
+
     /** @var list<ReviewCoverageClaim> */
     private array $coverageClaims = [];
 
@@ -91,36 +93,51 @@ final class ReviewCli
             fwrite(\STDERR, '[ERROR] ' . $exception->getMessage() . "\n");
             return 1;
         }
+        $taskId = $parsed->arguments[0] ?? '';
+        if (!BlindSpotReviewer::isValidTaskId($taskId)) {
+            fwrite(\STDERR, "[ERROR] Invalid or missing task id. Use an alphanumeric first character followed by letters, numbers, dots, underscores, or hyphens.\n");
+            return 1;
+        }
+
         $root = $parsed->stringOption('root');
         if ($root === null || !$this->rootNamesWorkspace) {
-            return $this->review($command, $parsed);
+            return $this->review($command, $taskId, $parsed);
         }
 
         try {
-            $workspacePath = $this->workspaceNamedBy($root, $parsed->stringOption('output-dir') ?? '');
+            $workspacePath = $this->workspaceNamedBy($root, $taskId, trim($parsed->stringOption('output-dir') ?? ''));
         } catch (RuntimeException $exception) {
             fwrite(\STDERR, '[ERROR] ' . $exception->getMessage() . "\n");
             return 1;
         }
 
-        return $this->inWorkspace($workspacePath)->review($command, $parsed);
+        return $this->inWorkspace($workspacePath)->review($command, $taskId, $parsed);
     }
 
-    /** The project: `--root` names it, or its learning root as for `compile`. */
-    private function workspaceNamedBy(string $root, string $outputDir): string
+    /** The project that `--root` names, by its directory or by its learning root as for `compile`. */
+    private function workspaceNamedBy(string $root, string $taskId, string $outputDir): string
     {
         $directory = realpath($root);
         if ($directory === false || !is_dir($directory)) {
             throw new RuntimeException('Option --root names no directory: ' . $root);
         }
         $directory = str_replace('\\', '/', $directory);
-        $rootConfig = (new RecallRootResolver())->resolve($directory);
-        // Compiled output may also lie below the learning root, and then the path starts there.
-        if ($rootConfig->root !== $directory || ($outputDir !== '' && is_file($directory . '/' . $outputDir . '/meta.json'))) {
-            return $directory;
-        }
+        $resolver = new RecallRootResolver();
+        $learningRoot = $resolver->resolve($root)->root;
+        $project = $learningRoot === $directory ? $resolver->projectDirectory($learningRoot, $root) : $directory;
 
-        return $rootConfig->projectRoot ?? $directory;
+        // Output may lie below the learning root, where `--root` used to start every path.
+        if ($outputDir === '') {
+            if (is_file($project . '/' . self::compileDirectory($taskId) . '/meta.json')) {
+                return $project;
+            }
+            $outputDir = self::FORMER_DIRECTORY;
+        }
+        $isBelowLearningRoot = str_starts_with($outputDir, '/')
+            ? str_starts_with($outputDir, $learningRoot . '/')
+            : is_file($learningRoot . '/' . $outputDir . '/meta.json');
+
+        return $isBelowLearningRoot ? $learningRoot : $project;
     }
 
     private function inWorkspace(string $workspacePath): self
@@ -132,14 +149,8 @@ final class ReviewCli
         return $cli;
     }
 
-    private function review(string $command, ParsedOptions $parsed): int
+    private function review(string $command, string $taskId, ParsedOptions $parsed): int
     {
-        $taskId = $parsed->arguments[0] ?? '';
-        if (!BlindSpotReviewer::isValidTaskId($taskId)) {
-            fwrite(\STDERR, "[ERROR] Invalid or missing task id. Use an alphanumeric first character followed by letters, numbers, dots, underscores, or hyphens.\n");
-            return 1;
-        }
-
         $outputDir = $parsed->stringOption('output-dir');
         if ($outputDir === null || trim($outputDir) === '') {
             $outputDir = $this->defaultOutputDirectory($taskId);
@@ -164,9 +175,14 @@ final class ReviewCli
     /** Where `compile` writes by default, or the former shared directory for a task that was not compiled there. */
     private function defaultOutputDirectory(string $taskId): string
     {
-        $directory = '.agent-loop/recall/' . $taskId;
+        $directory = self::compileDirectory($taskId);
 
-        return is_file(rtrim($this->workspacePath, '/') . '/' . $directory . '/meta.json') ? $directory : '.agent-recall/current';
+        return is_file(rtrim($this->workspacePath, '/') . '/' . $directory . '/meta.json') ? $directory : self::FORMER_DIRECTORY;
+    }
+
+    private static function compileDirectory(string $taskId): string
+    {
+        return '.agent-loop/recall/' . $taskId;
     }
 
     private function runBlindspots(

@@ -39,7 +39,7 @@ final readonly class RecallRootConfig
         // contain "#" too, so only the last one can start a fragment.
         $fragment = strrchr($sourceRef, '#');
         foreach ($fragment === false ? [''] : ['', $fragment] as $suffix) {
-            $path = $this->realPathInProject(substr($sourceRef, 0, strlen($sourceRef) - strlen($suffix)));
+            $path = $this->realPathInProject(substr($sourceRef, 0, strlen($sourceRef) - strlen($suffix)), mayBeMissing: true);
             if ($path !== null) {
                 return self::below((string) realpath($this->projectRoot), $path) . $suffix;
             }
@@ -51,19 +51,19 @@ final readonly class RecallRootConfig
     /**
      * Makes a path that a caller gave relative to the working directory absolute if it is in the project.
      *
-     * After that `projectSourceRef()` can name it, whatever the working directory is. Other paths stay as given.
+     * After that `projectSourceRef()` can name it, whatever the working directory is. Everything else stays as given,
+     * also text that is not a path, unless the caller knows that it is the path of a file that may be missing.
      */
-    public function resolveArgument(string $path): string
+    public function resolveArgument(string $path, bool $mayBeMissing = false): string
     {
-        return self::isAbsolute($path) ? $path : $this->realPathInProject($path) ?? $path;
+        return self::isAbsolute($path) ? $path : $this->realPathInProject($path, $mayBeMissing) ?? $path;
     }
 
-    private function realPathInProject(string $path): ?string
+    private function realPathInProject(string $path, bool $mayBeMissing): ?string
     {
         $root = realpath((string) $this->projectRoot);
         $real = realpath($path);
-        if ($real === false) {
-            // A file that does not exist yet, such as a search index, still has a directory.
+        if ($real === false && $mayBeMissing) {
             $directory = realpath(dirname($path));
             $real = $directory === false ? false : rtrim($directory, '/\\') . '/' . basename($path);
         }
@@ -73,7 +73,8 @@ final readonly class RecallRootConfig
 
     private static function isAbsolute(string $path): bool
     {
-        return preg_match('~^(?:[A-Za-z]:)?[/\\\\]~', $path) === 1;
+        // Elsewhere than on Windows, a leading backslash starts a class name.
+        return str_starts_with($path, '/') || preg_match(DIRECTORY_SEPARATOR === '\\' ? '~^(?:[A-Za-z]:)?[/\\\\]~' : '~^[A-Za-z]:[/\\\\]~', $path) === 1;
     }
 
     /** The part of a path below a root, with "/" between directories. A fragment is not a path and keeps its text. */

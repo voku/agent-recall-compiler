@@ -143,7 +143,7 @@ final class CompileCommand
         }
         $mapIndex = $mapIndex === null ? null : $rootConfig->resolveArgument($mapIndex);
         $mapRoot = $mapRoot === null ? null : $rootConfig->resolveArgument($mapRoot);
-        $mapSearchIndex = $mapSearchIndex === null ? null : $rootConfig->resolveArgument($mapSearchIndex);
+        $mapSearchIndex = $mapSearchIndex === null ? null : $rootConfig->resolveArgument($mapSearchIndex, mayBeMissing: true);
         $mapPolicy = new EditContextPolicy(
             focusTerms: $parsed->stringOptions('edit-focus'),
             includeRelatedContext: $parsed->stringOptions('edit-focus') === [],
