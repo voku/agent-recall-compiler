@@ -120,7 +120,7 @@ final readonly class MapRecallProvider implements RecallProvider
             );
         }
 
-        foreach ($this->searchFacts($runtimeMap, $task) as $searchFact) {
+        foreach ($this->searchFacts($runtimeMap, $task, $rootConfig) as $searchFact) {
             $facts[] = $searchFact;
         }
 
@@ -139,7 +139,7 @@ final readonly class MapRecallProvider implements RecallProvider
      *
      * @return list<RecallFact>
      */
-    private function searchFacts(AgentMapIndex $map, TaskBrief $task): array
+    private function searchFacts(AgentMapIndex $map, TaskBrief $task, RecallRootConfig $rootConfig): array
     {
         if ($this->searchDatabase === null) {
             return [];
@@ -152,9 +152,20 @@ final readonly class MapRecallProvider implements RecallProvider
 
         $readiness = (new SearchReadinessInspector())->inspect($map, $this->indexPath, $this->searchDatabase);
         if (!$readiness->isReady()) {
-            $reason = $readiness->message ?? 'Search readiness is not established.';
-            if ($readiness->recoveryCommand !== null) {
-                $reason .= ' Recovery: ' . $readiness->recoveryCommand;
+            // agent-map writes the paths it was given into its texts. Name them as every other source is named; the
+            // command then runs in the project root.
+            $names = [];
+            foreach ([$map->root, $this->indexPath, $this->searchDatabase] as $path) {
+                $name = $rootConfig->projectSourceRef($path);
+                if ($name !== $path) {
+                    $names[$path] = $name;
+                }
+            }
+            $message = $readiness->message === null ? null : strtr($readiness->message, $names);
+            $recoveryCommand = $readiness->recoveryCommand === null ? null : strtr($readiness->recoveryCommand, $names);
+            $reason = $message ?? 'Search readiness is not established.';
+            if ($recoveryCommand !== null) {
+                $reason .= ' Recovery: ' . $recoveryCommand;
             }
 
             return [$this->searchStatusFact(
@@ -162,11 +173,11 @@ final readonly class MapRecallProvider implements RecallProvider
                 $reason,
                 [
                     'reason_code' => $readiness->reason,
-                    'message' => $readiness->message,
-                    'database_path' => $readiness->databasePath,
+                    'message' => $message,
+                    'database_path' => strtr($readiness->databasePath, $names),
                     'map_snapshot' => $readiness->mapSnapshot,
                     'search_index_snapshot' => $readiness->searchSnapshot,
-                    'recovery_command' => $readiness->recoveryCommand,
+                    'recovery_command' => $recoveryCommand,
                 ],
             )];
         }

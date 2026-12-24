@@ -244,7 +244,7 @@ The generated draft starts with an empty `guidance_outcomes` list. Add a row onl
 
 For `helpful`, `irrelevant`, or `harmful`, a non-empty justification comment is required. `helpful` and `harmful` also require `applied=true`, and `helpful` requires decision-time `attribution` (`seen_before_decision`, `also_prescribed_by`; see [guidance-events.md](guidance-events.md)). Selection only proves that guidance entered the selected set; it does not prove model access, application, or usefulness.
 
-The command reports how many events it recorded, or `Nothing to log` when the draft names no guidance and no operating prompt.
+The command reports how many events it recorded, or `Nothing to log` when the draft holds no selection, no guidance outcome and no operating-prompt outcome. Then it writes nothing.
 
 The command appends immutable selection events to `history/recall-selections.jsonl` (one compilation record per compilation), finalized guidance outcomes to `history/outcomes.jsonl`, and selected operating-prompt outcomes to `history/operating-prompt-outcomes.jsonl`. These are durable evidence events, not automatic durable-guidance promotion or retirement decisions.
 
@@ -262,7 +262,7 @@ vendor/bin/agent-recall-compiler review code PROJECT-367 \
   --output-dir ".agent-recall/current"
 ```
 
-Without `--output-dir`, `review` reads `.agent-loop/recall/<task-id>`, where `compile` writes by default. For a task that has no compiled output there it reads `.agent-recall/current`.
+Without `--output-dir`, `review` reads `.agent-loop/recall/<task-id>`, where `compile` writes by default. For a task that has no compiled output there it reads `.agent-recall/current`. `--root` names the project, or its learning root as for `compile`, and relative paths start from that project. `compile` always writes below the working directory, so run both in the project, or pass `--output-dir`.
 
 `review blindspots` writes the blind-spot Markdown/JSON/prompt artifact set under the Recall reviews directory. `review code` writes the code-review prompt artifact.
 

@@ -111,11 +111,6 @@ final class Cli
         }
         $cwd = rtrim(str_replace('\\', '/', $cwd), '/');
 
-        // Defaults go first, so an option without a value at the end is not followed by one.
-        if ($this->optionValue($tokens, 'root') === null) {
-            array_unshift($tokens, '--root', $cwd . '/.agent-loop/learning');
-        }
-
         if ($this->optionValue($tokens, 'output-dir') !== null) {
             return $tokens;
         }
@@ -132,6 +127,7 @@ final class Cli
             throw new InvalidArgumentException('Task id cannot be used as the default recall output directory: ' . $taskId);
         }
 
+        // The default goes first, so an option without a value at the end is not followed by one.
         array_unshift($tokens, '--output-dir', $cwd . '/.agent-loop/recall/' . $taskId);
 
         return $tokens;

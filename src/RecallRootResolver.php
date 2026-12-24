@@ -19,6 +19,10 @@ final readonly class RecallRootResolver
         $root = $this->pathResolver->resolve($explicitRoot);
         $activeConstraintsDir = 'constraints/active';
         $projectRoot = $this->defaultProjectRoot($root);
+        if ($projectRoot === $this->normalize($root)) {
+            // Not at the default place. The project that names this learning root in its init.json owns it.
+            $projectRoot = $this->pathResolver->projectConfiguring($root, [$explicitRoot ?? '.', $root]) ?? $projectRoot;
+        }
         $configPath = $root . '/config.json';
 
         if (is_file($configPath)) {

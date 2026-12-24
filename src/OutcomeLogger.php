@@ -332,9 +332,13 @@ final class OutcomeLogger
             );
         }
 
-        $this->eventHistoryWriter->append($root, $selectionEvents, $outcomeEvents, $operatingPromptEvents);
+        $logged = new LoggedOutcome($compilationId, count($selectionEvents), count($outcomeEvents), count($operatingPromptEvents));
+        // The writer creates `history/`, and a directory that has one counts as a learning root.
+        if (!$logged->isEmpty()) {
+            $this->eventHistoryWriter->append($root, $selectionEvents, $outcomeEvents, $operatingPromptEvents);
+        }
 
-        return new LoggedOutcome($compilationId, count($selectionEvents), count($outcomeEvents), count($operatingPromptEvents));
+        return $logged;
     }
 
     /** @return array<string, GuidanceType> */

@@ -10,6 +10,7 @@ use RecursiveDirectoryIterator;
 use RecursiveIteratorIterator;
 use SplFileInfo;
 use voku\AgentMap\Index\AgentMapIndex;
+use voku\AgentMap\Index\AnalysisFingerprint;
 use voku\AgentMap\Index\FileEntry;
 use voku\AgentMap\Index\IndexWriter;
 use voku\AgentMap\Index\LocalBindingEntry;
@@ -100,6 +101,8 @@ final class CheckoutLocationTest extends TestCase
         self::assertSame('src/a.json', $config->projectSourceRef($this->root . '/project/src/a.json'));
         self::assertSame('src/a.json#id', $config->projectSourceRef($this->root . '/project/src/a.json#id'));
         self::assertSame('src/a.json#id', $config->projectSourceRef($this->root . '/link/src/a.json#id'));
+        self::assertSame('src/a.json#App\Greeter::greet', $config->projectSourceRef($this->root . '/project/src/a.json#App\Greeter::greet'));
+        self::assertSame('src/a.json#App\Greeter::greet', $config->projectSourceRef($this->root . '/link/src/a.json#App\Greeter::greet'));
         self::assertSame('.', $config->projectSourceRef($this->root . '/project'));
         self::assertSame('.', $config->projectSourceRef($this->root . '/project/'));
         self::assertSame($this->root . '/project-other/a.json', $config->projectSourceRef($this->root . '/project-other/a.json'));
@@ -112,6 +115,85 @@ final class CheckoutLocationTest extends TestCase
 
         $withoutProject = new RecallRootConfig($this->root, 'constraints/active');
         self::assertSame($this->root . '/project/src/a.json', $withoutProject->projectSourceRef($this->root . '/project/src/a.json'));
+    }
+
+    public function testDirectoryWithAHashSignIsNotTakenForAFragment(): void
+    {
+        mkdir($this->root . '/c#/project', 0o775, true);
+        file_put_contents($this->root . '/c#/project/a.json', '{}');
+        symlink($this->root . '/c#', $this->root . '/link#');
+        $config = new RecallRootConfig($this->root . '/c#/project', 'constraints/active', $this->root . '/c#/project');
+
+        self::assertSame('a.json', $config->projectSourceRef($this->root . '/c#/project/a.json'));
+        self::assertSame('a.json#App\Greeter', $config->projectSourceRef($this->root . '/c#/project/a.json#App\Greeter'));
+        self::assertSame('a.json', $config->projectSourceRef($this->root . '/link#/project/a.json'));
+        self::assertSame('a.json#App\Greeter', $config->projectSourceRef($this->root . '/link#/project/a.json#App\Greeter'));
+    }
+
+    public function testArgumentsMayBeRelativeToAnyDirectory(): void
+    {
+        $project = $this->root . '/first';
+        $this->compile($project);
+        // Another brief.json at the project root must not be named as the source.
+        rename($project . '/brief.json', $project . '/docs/brief.json');
+        file_put_contents($project . '/brief.json', '{}');
+        $fromRoot = $this->compileFrom($project, './docs/brief.json', '', '.');
+
+        foreach (['docs/../docs/brief.json' => [$project, '', '.'], 'brief.json' => [$project . '/docs', '../', '..']] as $brief => [$directory, $prefix, $mapRoot]) {
+            self::assertSame($fromRoot, $this->compileFrom($directory, $brief, $prefix, $mapRoot), $directory);
+        }
+        /** @var array{task: array{source_path: string}} $bundle */
+        $bundle = json_decode((string) file_get_contents($project . '/out/recall.bundle.json'), true, 512, JSON_THROW_ON_ERROR);
+        self::assertSame('docs/brief.json', $bundle['task']['source_path']);
+    }
+
+    public function testMissingSearchIndexIsNamedRelativeToTheProjectRoot(): void
+    {
+        $bundles = [];
+        foreach (['/first', '/some/second'] as $directory) {
+            $project = $this->root . $directory;
+            $this->compile($project);
+            $result = (new RecallCompiler())->compile(new CompileRequest(
+                learningRoot: $project . '/.agent-loop/learning',
+                taskBrief: $project . '/brief.json',
+                outputDirectory: $project . '/out',
+                operatingPromptManifests: [$project . '/prompts.json'],
+                mapIndex: $project . '/.agent-loop/map/php-symbols.json',
+                mapRoot: $project,
+                mapSearchIndex: $project . '/.agent-loop/map/none.sqlite',
+                compilationId: 'compilation.DEMO-1',
+            ));
+            $bundles[] = $result->bundleSha256;
+            foreach (['facts.json', 'recall.bundle.json', 'system.md'] as $artifact) {
+                self::assertStringNotContainsString($this->root, (string) file_get_contents($result->outputDirectory . '/' . $artifact), $artifact);
+            }
+            self::assertStringContainsString(
+                'agent-map search-index build --root=. --index=.agent-loop/map/php-symbols.json --database=.agent-loop/map/none.sqlite',
+                (string) file_get_contents($result->outputDirectory . '/facts.json'),
+            );
+        }
+
+        self::assertSame($bundles[0], $bundles[1]);
+    }
+
+    private function compileFrom(string $directory, string $brief, string $prefix, string $mapRoot): string
+    {
+        $previous = (string) getcwd();
+        chdir($directory);
+        try {
+            return (new RecallCompiler())->compile(new CompileRequest(
+                learningRoot: $prefix . '.agent-loop/learning',
+                taskBrief: $brief,
+                outputDirectory: $prefix . 'out',
+                operatingPromptManifests: [$prefix . 'prompts.json'],
+                documentManifests: [$prefix . 'docs/recall.json'],
+                mapIndex: $prefix . '.agent-loop/map/php-symbols.json',
+                mapRoot: $mapRoot,
+                compilationId: 'compilation.DEMO-1',
+            ))->bundleSha256;
+        } finally {
+            chdir($previous);
+        }
     }
 
     private function compile(string $project): CompileResult
@@ -149,6 +231,7 @@ final class CheckoutLocationTest extends TestCase
             root: $project,
             backend: 'simple',
             files: [new FileEntry('src/Greeter.php', 'sha256:' . hash_file('sha256', $file), '', [])],
+            fingerprint: new AnalysisFingerprint('2.2.0', 'sha256:config', 'sha256:lock', 'sha256:sources'),
             localBindings: [LocalBindingEntry::create('method:Greeter::greet', 'name', 'src/Greeter.php', 3, 3, 'string', 'literal')],
         );
     }

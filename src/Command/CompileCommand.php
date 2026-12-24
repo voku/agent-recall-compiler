@@ -57,7 +57,7 @@ final class CompileCommand
     public static function optionParser(): OptionParser
     {
         return new OptionParser('compile', [
-            new CommandOption('root', 'PATH', 'Learning root (default: <cwd>/.agent-loop/learning).'),
+            new CommandOption('root', 'PATH', 'Learning root, or the project that has one (default: found from <cwd> upwards).'),
             new CommandOption('task-brief', 'PATH', 'Path to JSON task brief file.'),
             new CommandOption('output-dir', 'PATH', 'Compile output (default: <cwd>/.agent-loop/recall/<task-id>).'),
             new CommandOption('task', 'ID', 'Inline task ID selector.'),
@@ -91,7 +91,7 @@ final class CompileCommand
         $inlineOperatingPrompts = $this->parseOperatingPrompts($parsed->stringOptions('operating-prompt'));
         $briefPath = $parsed->stringOption('task-brief');
         if ($briefPath !== null) {
-            $task = (new JsonTaskBriefResolver())->resolveFile($briefPath);
+            $task = (new JsonTaskBriefResolver())->resolveFile($rootConfig->resolveArgument($briefPath));
             $this->assertNoInlineTask($parsed, $task->id);
             $task = $this->withAdditionalTargets($task, $targets);
             $task = $this->withAdditionalOperatingPrompts($task, $inlineOperatingPrompts);
@@ -110,7 +110,7 @@ final class CompileCommand
             );
         }
 
-        $operatingPromptManifests = $parsed->stringOptions('operating-prompt-manifest');
+        $operatingPromptManifests = array_map($rootConfig->resolveArgument(...), $parsed->stringOptions('operating-prompt-manifest'));
         $operatingPromptSource = $parsed->stringOption('operating-prompt-source');
         if ($operatingPromptSource !== null) {
             if ($operatingPromptSource !== 'bundled') {
@@ -141,6 +141,9 @@ final class CompileCommand
         if ($mapSearchIndex !== null && $mapIndex === null) {
             throw new InvalidArgumentException('compile --map-search-index requires --map-index');
         }
+        $mapIndex = $mapIndex === null ? null : $rootConfig->resolveArgument($mapIndex);
+        $mapRoot = $mapRoot === null ? null : $rootConfig->resolveArgument($mapRoot);
+        $mapSearchIndex = $mapSearchIndex === null ? null : $rootConfig->resolveArgument($mapSearchIndex);
         $mapPolicy = new EditContextPolicy(
             focusTerms: $parsed->stringOptions('edit-focus'),
             includeRelatedContext: $parsed->stringOptions('edit-focus') === [],
@@ -174,14 +177,14 @@ final class CompileCommand
             }
             $sourceHints = $parsed->stringOption('itp-source-hints');
             if ($sourceHints !== null) {
-                $providers[] = new ItpSourceHintsRecallProvider($sourceHints);
+                $providers[] = new ItpSourceHintsRecallProvider($rootConfig->resolveArgument($sourceHints));
             }
             $kanbanContext = $parsed->stringOption('kanban-context');
             if ($kanbanContext !== null) {
-                $providers[] = new KanbanContextRecallProvider($kanbanContext);
+                $providers[] = new KanbanContextRecallProvider($rootConfig->resolveArgument($kanbanContext));
             }
             foreach ($parsed->stringOptions('document-manifest') as $manifestPath) {
-                $providers[] = new ScopedDocumentRecallProvider($manifestPath);
+                $providers[] = new ScopedDocumentRecallProvider($rootConfig->resolveArgument($manifestPath));
             }
             $compilation = (new RecallCompilationService($providers))->compile($task, $rootConfig);
             $result = $compilation->result;
@@ -335,6 +338,10 @@ final class CompileCommand
             fwrite(\STDOUT, sprintf("Briefing compiled successfully under: %s/\n", rtrim($outputDir, '/')));
             fwrite(\STDOUT, sprintf("- compilation ID: %s\n", $compilationId));
             fwrite(\STDOUT, sprintf("- system.md (selected guidance: %d, selected constraints: %d)\n", count($result->selectedGuidance), count($result->selectedConstraints)));
+            $hasLearningRoot = is_dir($rootConfig->root);
+            if (!$hasLearningRoot) {
+                fwrite(\STDOUT, sprintf("- no guidance was read: the learning root %s does not exist\n", $this->fromWorkingDirectory($rootConfig->root)));
+            }
             fwrite(\STDOUT, "- system.reviewer.md (reviewer rendering of the same compilation)\n");
             fwrite(\STDOUT, "- recall.bundle.json (canonical, replayable)\n");
             fwrite(\STDOUT, "- facts.json and selection-report.json\n");
@@ -344,7 +351,11 @@ final class CompileCommand
                 fwrite(\STDOUT, "- verification-key.json (verifier-owned expected answers)\n");
             }
             $nothingToLog = $result->evaluatedGuidance === [] && $task->operatingPrompts === [];
-            fwrite(\STDOUT, '- recall-log.draft.json' . ($nothingToLog ? ' (nothing to log: no guidance and no operating prompt applies)' : '') . "\n");
+            fwrite(\STDOUT, '- recall-log.draft.json' . match (true) {
+                !$nothingToLog => '',
+                $hasLearningRoot => ' (nothing to log: no guidance and no operating prompt applies)',
+                default => ' (nothing to log)',
+            } . "\n");
             if ($feedbackAssessment !== null) {
                 fwrite(\STDOUT, "- feedback-assessment.draft.json (untrusted peer feedback to verify)\n");
             }
@@ -372,6 +383,13 @@ final class CompileCommand
             . '  ' . $command . "\n"
             . "  <actor>: who did the work (agent or human name)\n"
             . "  <sha>: the commit the outcome describes, or working-tree\n";
+    }
+
+    private function fromWorkingDirectory(string $path): string
+    {
+        $directory = rtrim(str_replace('\\', '/', (string) getcwd()), '/') . '/';
+
+        return str_starts_with($path, $directory) ? substr($path, strlen($directory)) : $path;
     }
 
     private function createDirectory(string $directory): void

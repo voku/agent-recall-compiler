@@ -206,33 +206,78 @@ final class CliInputTest extends TestCase
         self::assertSame("Error: Option --file requires a value.\n", $stderr);
     }
 
-    public function testReviewRootOnTheCommandLineNamesTheLearningRoot(): void
+    #[DataProvider('projectLayouts')]
+    public function testEveryCommandFindsTheConfiguredLearningRoot(string $learningRoot, string $root): void
     {
-        $learningRoot = $this->root . '/.agent-loop/learning';
-        mkdir($learningRoot . '/history', 0o775, true);
+        $this->guidance($learningRoot);
+        $rootOption = $root === '' ? [] : ['--root', $root];
+
+        [$exit, $stdout, $stderr] = $this->recall(['compile', '--task', 'DEMO-1', '--description', 'Greet', '--file', 'src/Greeter.php', ...$rootOption]);
+
+        // The rule names tools/check.php, which exists in the project and not in the learning root.
+        self::assertSame(0, $exit, $stderr);
+        self::assertStringContainsString('selected guidance: 1', $stdout);
+        /** @var array{facts: list<array{id: string, source_ref: string}>} $facts */
+        $facts = json_decode((string) file_get_contents($this->root . '/.agent-loop/recall/DEMO-1/facts.json'), true, 512, JSON_THROW_ON_ERROR);
+        self::assertSame('composer.json', array_column($facts['facts'], 'source_ref', 'id')['project.capabilities'] ?? null);
+
+        foreach (['blindspots', 'code'] as $command) {
+            [$exit, $stdout, $stderr] = $this->recall(['review', $command, 'DEMO-1', ...$rootOption]);
+            self::assertSame(0, $exit, $stdout . $stderr);
+            [$exit, $stdout, $stderr] = $this->recall(['review', $command, 'DEMO-1', '--output-dir', '.agent-loop/recall/DEMO-1', ...$rootOption]);
+            self::assertSame(0, $exit, $stdout . $stderr);
+        }
+        self::assertFileExists($this->root . '/.agent-loop/recall/DEMO-1/reviews/DEMO-1.blindspots.md');
+        self::assertFileExists($this->root . '/.agent-loop/recall/DEMO-1/reviews/DEMO-1.code.prompt.md');
+        self::assertDirectoryDoesNotExist($this->root . '/' . $learningRoot . '/.agent-loop');
+        self::assertDirectoryDoesNotExist($this->root . '/' . $learningRoot . '/.agent-recall');
+
+        [$exit, , $stderr] = $this->recall(['log-outcome', '--draft', '.agent-loop/recall/DEMO-1/recall-log.draft.json', '--by', 'agent', '--commit', 'working-tree', ...$rootOption]);
+        self::assertSame(0, $exit, $stderr);
+        self::assertFileExists($this->root . '/' . $learningRoot . '/history/recall-selections.jsonl');
+    }
+
+    /** @return iterable<string, array{string, string}> */
+    public static function projectLayouts(): iterable
+    {
+        foreach (['.agent-loop/learning', 'infra/doc/agent-learning'] as $learningRoot) {
+            yield $learningRoot . ' without --root' => [$learningRoot, ''];
+            yield $learningRoot . ' with the project as --root' => [$learningRoot, '.'];
+            yield $learningRoot . ' with the learning root as --root' => [$learningRoot, $learningRoot];
+        }
+    }
+
+    public function testReviewReadsOutputBelowTheLearningRootThatItNames(): void
+    {
+        $this->guidance('.agent-loop/learning');
         [$exit, , $stderr] = $this->recall([
             'compile', '--task', 'DEMO-1', '--description', 'Greet', '--file', 'src/Greeter.php', '--output-dir', '.agent-loop/learning/recall/DEMO-1',
         ]);
         self::assertSame(0, $exit, $stderr);
 
-        foreach (['.agent-loop/learning', '.'] as $root) {
-            [$exit, $stdout, $stderr] = $this->recall(['review', 'blindspots', 'DEMO-1', '--root', $root, '--output-dir', 'recall/DEMO-1']);
-            self::assertSame(0, $exit, $stdout . $stderr);
-        }
-        self::assertFileExists($learningRoot . '/recall/DEMO-1/reviews/DEMO-1.blindspots.md');
+        [$exit, $stdout, $stderr] = $this->recall(['review', 'blindspots', 'DEMO-1', '--root', '.agent-loop/learning', '--output-dir', 'recall/DEMO-1']);
+
+        self::assertSame(0, $exit, $stdout . $stderr);
+        self::assertFileExists($this->root . '/.agent-loop/learning/recall/DEMO-1/reviews/DEMO-1.blindspots.md');
         self::assertDirectoryDoesNotExist($this->root . '/recall');
+    }
+
+    public function testReviewRefusesARootThatDoesNotExist(): void
+    {
+        [$exit, , $stderr] = $this->recall(['review', 'code', 'DEMO-1', '--root', 'none']);
+
+        self::assertSame(1, $exit);
+        self::assertSame("[ERROR] Option --root names no directory: none\n", $stderr);
+        self::assertDirectoryDoesNotExist($this->root . '/none');
     }
 
     public function testAHostThatNamesItsWorkspaceIsNotRedirectedByRoot(): void
     {
-        $learningRoot = $this->root . '/infra/learning';
-        mkdir($learningRoot . '/history', 0o775, true);
-        mkdir($this->root . '/.agent-loop');
-        file_put_contents($this->root . '/.agent-loop/init.json', '{"paths":{"learning_root":"infra/learning"}}');
+        $this->guidance('infra/doc/agent-learning');
         [$exit, , $stderr] = $this->recall(['compile', '--task', 'DEMO-1', '--description', 'Greet', '--file', 'src/Greeter.php']);
         self::assertSame(0, $exit, $stderr);
 
-        foreach ([$this->root, $learningRoot] as $root) {
+        foreach ([$this->root, $this->root . '/infra/doc/agent-learning', $this->root . '/none'] as $root) {
             ob_start();
             try {
                 $exit = (new ReviewCli($this->root))->run([
@@ -242,6 +287,65 @@ final class CliInputTest extends TestCase
                 $stdout = (string) ob_get_clean();
             }
             self::assertSame(0, $exit, $stdout);
+        }
+    }
+
+    public function testCompileSaysThatTheLearningRootDoesNotExist(): void
+    {
+        $this->guidance('.agent-loop/learning');
+
+        [$exit, $stdout, $stderr] = $this->recall(['compile', '--root', '.agent-loop/learnign', '--task', 'DEMO-1', '--description', 'Greet', '--file', 'src/Greeter.php']);
+
+        self::assertSame(0, $exit, $stderr);
+        self::assertStringContainsString("- no guidance was read: the learning root .agent-loop/learnign does not exist\n", $stdout);
+        self::assertStringNotContainsString('no guidance and no operating prompt applies', $stdout);
+
+        [, $stdout] = $this->recall(['compile', '--task', 'DEMO-1', '--description', 'Greet', '--file', 'src/Greeter.php']);
+        self::assertStringNotContainsString('does not exist', $stdout);
+    }
+
+    public function testADraftWithNothingToLogLeavesNoHistoryDirectory(): void
+    {
+        [$exit, , $stderr] = $this->recall(['compile', '--task', 'DEMO-1', '--description', 'Greet', '--file', 'src/Greeter.php']);
+        self::assertSame(0, $exit, $stderr);
+
+        [$exit, $stdout, $stderr] = $this->recall(['log-outcome', '--root', '.', '--draft', '.agent-loop/recall/DEMO-1/recall-log.draft.json', '--by', 'agent', '--commit', 'working-tree']);
+
+        self::assertSame(0, $exit, $stderr);
+        self::assertStringStartsWith('Nothing to log', $stdout);
+        // A directory with `history/` counts as a learning root and would hide the real one.
+        self::assertDirectoryDoesNotExist($this->root . '/history');
+    }
+
+    private function guidance(string $learningRoot): void
+    {
+        mkdir($this->root . '/' . $learningRoot . '/proposals/approved', 0o775, true);
+        file_put_contents($this->root . '/' . $learningRoot . '/config.json', '{"schema_version":"1.0"}');
+        file_put_contents($this->root . '/' . $learningRoot . '/proposals/approved/proposal.2026-06-17.001.json', json_encode([
+            'schema_version' => '1.0',
+            'id' => 'proposal.2026-06-17.001',
+            'created_at' => '2026-06-17T09:00:00+00:00',
+            'action' => 'ADD',
+            'target_type' => 'skill',
+            'target' => 'skill.greeting',
+            'scope' => ['src/'],
+            'source_findings' => ['finding.2026-06-17.001'],
+            'old' => null,
+            'new' => 'Greet by name.',
+            'reason' => 'Anonymous greetings confused readers.',
+            'boundary' => 'Not for logs.',
+            'validation' => ['php tools/check.php'],
+            'status' => 'approved',
+            'proposed_by' => 'example',
+            'approved_by' => 'example',
+            'approved_at' => '2026-06-17T10:00:00+00:00',
+        ], JSON_THROW_ON_ERROR));
+        mkdir($this->root . '/tools');
+        file_put_contents($this->root . '/tools/check.php', "<?php\n");
+        file_put_contents($this->root . '/composer.json', '{"name":"demo/app","require":{"php":"^8.3"}}');
+        if ($learningRoot !== '.agent-loop/learning') {
+            mkdir($this->root . '/.agent-loop');
+            file_put_contents($this->root . '/.agent-loop/init.json', json_encode(['paths' => ['learning_root' => $learningRoot]], JSON_THROW_ON_ERROR));
         }
     }
 
@@ -328,7 +432,7 @@ final class CliInputTest extends TestCase
         $compile = ['compile', '--task', 'DEMO-1', '--description', 'Greet', '--file', 'src/Greeter.php'];
         [$exit, $stdout, $stderr] = $this->recall([...$compile, '--output-dir', 'empty', '--compilation-id', 'compilation.empty']);
         self::assertSame(0, $exit, $stderr);
-        self::assertStringEndsWith("- recall-log.draft.json (nothing to log: no guidance and no operating prompt applies)\n", $stdout);
+        self::assertStringEndsWith("- recall-log.draft.json (nothing to log)\n", $stdout);
 
         [$exit, $stdout, $stderr] = $this->recall(['log-outcome', 'empty/recall-log.draft.json', '--by', 'agent', '--commit', 'working-tree']);
 

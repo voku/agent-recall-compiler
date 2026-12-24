@@ -97,13 +97,30 @@ final class ReviewCli
         }
 
         try {
-            $workspacePath = (new RecallRootResolver())->resolve($root)->root;
+            $workspacePath = $this->workspaceNamedBy($root, $parsed->stringOption('output-dir') ?? '');
         } catch (RuntimeException $exception) {
             fwrite(\STDERR, '[ERROR] ' . $exception->getMessage() . "\n");
             return 1;
         }
 
         return $this->inWorkspace($workspacePath)->review($command, $parsed);
+    }
+
+    /** The project: `--root` names it, or its learning root as for `compile`. */
+    private function workspaceNamedBy(string $root, string $outputDir): string
+    {
+        $directory = realpath($root);
+        if ($directory === false || !is_dir($directory)) {
+            throw new RuntimeException('Option --root names no directory: ' . $root);
+        }
+        $directory = str_replace('\\', '/', $directory);
+        $rootConfig = (new RecallRootResolver())->resolve($directory);
+        // Compiled output may also lie below the learning root, and then the path starts there.
+        if ($rootConfig->root !== $directory || ($outputDir !== '' && is_file($directory . '/' . $outputDir . '/meta.json'))) {
+            return $directory;
+        }
+
+        return $rootConfig->projectRoot ?? $directory;
     }
 
     private function inWorkspace(string $workspacePath): self
@@ -234,7 +251,7 @@ TXT . self::optionParser('blindspots')->describeOptions();
     private static function optionParser(string $command): OptionParser
     {
         $options = [
-            new CommandOption('root', 'PATH', 'Learning root, or a project that has one. Relative paths start from the learning root (default: <cwd>).'),
+            new CommandOption('root', 'PATH', 'Project that relative paths start from, or its learning root (default: <cwd>).'),
             new CommandOption('output-dir', 'PATH', 'Recall output directory of the task (default: .agent-loop/recall/<task-id>, or .agent-recall/current if that has none).'),
             // A host such as agent-loop appends its configured language and tone; the first value wins.
             new CommandOption('language', 'TAG', 'Language of the review (default: en). The first value wins.', repeatable: true),

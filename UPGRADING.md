@@ -8,7 +8,13 @@
 
 ## Artifacts name project sources relative to the project root
 
-`source_ref` and `source_path` in `facts.json` and `recall.bundle.json` hold a path relative to the project root for every source below it. Before, they repeated the absolute path that was passed to `compile`. Bundle hashes and map digests therefore change once for the same input. Code that opens such a path resolves it against the project root. With a learning root outside `.agent-loop/learning`, set `project_root` in its `config.json`; without it Recall does not know the project root and keeps absolute paths.
+`source_ref` and `source_path` in `facts.json` and `recall.bundle.json` hold a path relative to the project root for every source below it. Before, they repeated the path that was passed to `compile`. Bundle hashes and map digests therefore change once for the same input. Code that opens such a path resolves it against the project root. Facts of a document manifest are unchanged: their `source_ref` is relative to the manifest, and `canonical_source_ref` in the payload is relative to the project root.
+
+The project root is the directory that has `.agent-loop/learning`, or whose `.agent-loop/init.json` names the learning root. For a learning root that neither finds, set `project_root` in its `config.json`; without it Recall takes the learning root itself for the project root.
+
+## `compile` finds a configured learning root
+
+Without `--root`, `compile` reads the learning root that `.agent-loop/init.json` names, or `.agent-loop/learning`, in the working directory or the nearest directory above it, as `log-outcome` always did. Before, it only looked at `<cwd>/.agent-loop/learning`. Pass `--root` to choose another one.
 
 ## `review` reads the default directory of `compile`
 

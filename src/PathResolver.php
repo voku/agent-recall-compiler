@@ -69,6 +69,32 @@ final class PathResolver
         return str_replace('\\', '/', $cwd . '/' . self::DEFAULT_LEARNING_ROOT);
     }
 
+    /**
+     * The directory at or above one of the given ones whose `.agent-loop/init.json` names this learning root.
+     *
+     * @param list<string> $directories
+     */
+    public function projectConfiguring(string $learningRoot, array $directories): ?string
+    {
+        $learningRoot = realpath($learningRoot);
+        if ($learningRoot === false) {
+            return null;
+        }
+        foreach ($directories as $directory) {
+            $directory = realpath($directory);
+            while ($directory !== false) {
+                $configured = $this->configuredLearningRootFromInitJson($directory);
+                if ($configured !== null && realpath($configured) === $learningRoot) {
+                    return str_replace('\\', '/', $directory);
+                }
+                $parent = dirname($directory);
+                $directory = $parent === $directory ? false : $parent;
+            }
+        }
+
+        return null;
+    }
+
     private function configuredLearningRootFromInitJson(string $projectDirectory): ?string
     {
         $initJsonPath = $projectDirectory . '/.agent-loop/init.json';
