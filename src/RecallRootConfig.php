@@ -26,7 +26,19 @@ final readonly class RecallRootConfig
         }
 
         // A reference that is already relative stays, because the working directory need not be the project root.
-        return self::isAbsolute($sourceRef) ? $this->inProject($sourceRef) ?? $sourceRef : $sourceRef;
+        if (!self::isAbsolute($sourceRef)) {
+            return $sourceRef;
+        }
+
+        // A "#" can also be part of a directory name. Only after a file, it starts a fragment, which is not a path.
+        for ($hash = strpos($sourceRef, '#'); $hash !== false; $hash = strpos($sourceRef, '#', $hash + 1)) {
+            $file = substr($sourceRef, 0, $hash);
+            if (is_file($file)) {
+                return ($this->inProject($file) ?? $file) . substr($sourceRef, $hash);
+            }
+        }
+
+        return $this->inProject($sourceRef) ?? $sourceRef;
     }
 
     /**

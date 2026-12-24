@@ -103,6 +103,7 @@ final class CheckoutLocationTest extends TestCase
         self::assertSame('src/a.json#id', $config->projectSourceRef($this->root . '/link/src/a.json#id'));
         self::assertSame('src/a.json#App\Greeter::greet', $config->projectSourceRef($this->root . '/project/src/a.json#App\Greeter::greet'));
         self::assertSame('src/a.json#App\Greeter::greet', $config->projectSourceRef($this->root . '/link/src/a.json#App\Greeter::greet'));
+        self::assertSame('src/a.json#first/../second//third', $config->projectSourceRef($this->root . '/project/src/../src/a.json#first/../second//third'));
         self::assertSame('.', $config->projectSourceRef($this->root . '/project'));
         self::assertSame('.', $config->projectSourceRef($this->root . '/project/'));
         self::assertSame($this->root . '/project-other/a.json', $config->projectSourceRef($this->root . '/project-other/a.json'));
