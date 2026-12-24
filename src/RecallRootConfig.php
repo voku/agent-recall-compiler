@@ -52,7 +52,8 @@ final readonly class RecallRootConfig
             return $path;
         }
 
-        $from = explode('/', trim($this->canonicalInProject($directory) ?? self::absolute($directory), '/'));
+        // ".." leaves the directory that a link leads to, not the one that has the link.
+        $from = explode('/', trim(realpath($directory) ?: self::absolute($directory), '/'));
         $to = explode('/', trim($target ?? self::absolute($path), '/'));
         while ($from !== [] && $to !== [] && $from[0] === $to[0]) {
             array_shift($from);

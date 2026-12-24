@@ -280,7 +280,7 @@ final class VerificationReviewRegressionTest extends TestCase
 
         $calls = $this->outgoingCallProbes($compiled);
         self::assertCount(1, $calls);
-        self::assertStringEndsWith('3-3? Leave out constructors.', $calls[0]->question);
+        self::assertStringEndsWith('3-3? Leave out constructors that `new` calls.', $calls[0]->question);
     }
 
     /** @param list<RelationEntry> $relations */

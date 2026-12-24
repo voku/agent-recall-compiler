@@ -496,6 +496,19 @@ final class CliInputTest extends TestCase
         self::assertStringContainsString("- learning root: .agent-loop/learning\n", $stdout);
     }
 
+    public function testAConfiguredLearningRootCountsMoreThanAProposalsDirectoryOfTheProject(): void
+    {
+        $this->guidance('rules');
+        mkdir($this->root . '/proposals');
+
+        foreach ([[], ['--root', '.'], ['--root', $this->root]] as $rootOption) {
+            [$exit, $stdout, $stderr] = $this->recall(['compile', '--task', 'DEMO-1', '--description', 'Greet', '--file', 'src/Greeter.php', ...$rootOption]);
+
+            self::assertSame(0, $exit, $stderr);
+            self::assertStringContainsString("selected guidance: 1, selected constraints: 0)\n- learning root: rules\n", $stdout);
+        }
+    }
+
     public function testAMalformedInitJsonIsNotReplacedByTheRulesOfAnotherProject(): void
     {
         $this->guidance('.agent-loop/learning');
@@ -537,6 +550,25 @@ final class CliInputTest extends TestCase
     {
         yield 'with project_root' => ['{"schema_version":"1.0","project_root":"../.."}'];
         yield 'without project_root' => ['{"schema_version":"1.0"}'];
+    }
+
+    public function testReviewReadsTheSharedOutputDirectoryOnlyForItsTask(): void
+    {
+        $this->guidance('infra/learning');
+        unlink($this->root . '/.agent-loop/init.json');
+        mkdir($this->root . '/infra/learning/tools');
+        copy($this->root . '/tools/check.php', $this->root . '/infra/learning/tools/check.php');
+        [$exit, , $stderr] = $this->recall([
+            'compile', '--task', 'DEMO-1', '--description', 'Greet', '--file', 'src/Greeter.php', '--root', 'infra/learning', '--output-dir', '.agent-recall/current',
+        ]);
+        self::assertSame(0, $exit, $stderr);
+
+        [$exit, $stdout, $stderr] = $this->recall(['review', 'blindspots', 'DEMO-1', '--root', 'infra/learning']);
+        self::assertSame(0, $exit, $stdout . $stderr);
+        self::assertFileExists($this->root . '/.agent-recall/current/reviews/DEMO-1.blindspots.md');
+
+        $this->recall(['review', 'blindspots', 'DEMO-2', '--root', 'infra/learning']);
+        self::assertFileDoesNotExist($this->root . '/.agent-recall/current/reviews/DEMO-2.blindspots.md');
     }
 
     public function testReviewPrefersTheOutputOfTheProjectToOldOutputBelowTheLearningRoot(): void

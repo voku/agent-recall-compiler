@@ -51,6 +51,7 @@ final class ApprovalQueuePromptBuilderTest extends TestCase
         $project = $this->root . '/project';
         mkdir($project);
         file_put_contents($project . '/MEMORY.md', "| Derived state paths | one owner | src |\n");
+        file_put_contents($this->root . '/MEMORY.md', "| Subject of another project | rule | src |\n");
 
         $prompt = (new ApprovalQueuePromptBuilder())->build($this->root, projectRoot: $project);
 

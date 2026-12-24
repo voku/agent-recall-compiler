@@ -215,10 +215,10 @@ final readonly class ApprovalQueuePromptBuilder
         $candidates = $memoryPath !== null
             ? [$memoryPath]
             : [
+                ...($projectRoot === null ? [] : [rtrim($projectRoot, '/') . '/MEMORY.md']),
                 rtrim($learningRoot, '/') . '/MEMORY.md',
                 dirname(rtrim($learningRoot, '/')) . '/MEMORY.md',
                 dirname(rtrim($learningRoot, '/'), 2) . '/MEMORY.md',
-                ...($projectRoot === null ? [] : [rtrim($projectRoot, '/') . '/MEMORY.md']),
             ];
 
         foreach ($candidates as $candidate) {

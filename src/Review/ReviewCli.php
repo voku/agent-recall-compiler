@@ -9,6 +9,7 @@ use RuntimeException;
 use voku\AgentRecallCompiler\Command\CommandOption;
 use voku\AgentRecallCompiler\Command\OptionParser;
 use voku\AgentRecallCompiler\Command\ParsedOptions;
+use voku\AgentRecallCompiler\Output\CompiledRecallOutputReader;
 use voku\AgentRecallCompiler\RecallRootResolver;
 
 final class ReviewCli
@@ -149,7 +150,16 @@ final class ReviewCli
             }
         }
 
-        return $isUnclaimed && is_file($workingDirectory . '/' . $directories[0] . '/meta.json') ? $workingDirectory : $project;
+        if ($isUnclaimed) {
+            $reader = new CompiledRecallOutputReader();
+            foreach ($directories as $candidate) {
+                if ($reader->read($workingDirectory . '/' . $candidate)?->describesTask($taskId) === true) {
+                    return $workingDirectory;
+                }
+            }
+        }
+
+        return $project;
     }
 
     private function inWorkspace(string $workspacePath): self

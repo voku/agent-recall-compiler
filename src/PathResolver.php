@@ -20,8 +20,11 @@ final class PathResolver
             $real = realpath($path);
             $target = $real !== false ? str_replace('\\', '/', $real) : rtrim(str_replace('\\', '/', $path), '/');
 
-            // A repository of rules may be a project of its own too. Its rules are what the caller named.
-            return self::holdsRules($target) ? $target : $this->learningRootOf($target) ?? $target;
+            // A repository of rules may also have a `.agent-loop/learning`. Its rules are what the caller named, unless
+            // its configuration names others.
+            return self::holdsRules($target) && $this->configuredLearningRootFromInitJson($target) === null
+                ? $target
+                : $this->learningRootOf($target) ?? $target;
         }
 
         $cwd = getcwd();

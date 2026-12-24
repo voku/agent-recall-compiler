@@ -100,6 +100,8 @@ Recall combines explicit task scope with bounded providers such as approved guid
 For exact targets, `agent-map` can derive primary source, contracts, direct change candidates, verification files, dependencies, type definitions, blind spots, and omissions without asking a model to rediscover the repository.
 
 ```bash
+vendor/bin/agent-map build --paths=src
+
 vendor/bin/agent-recall-compiler compile \
   --task "PROJECT-367" \
   --description "Reject inactive users before persistence" \

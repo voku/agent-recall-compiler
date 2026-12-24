@@ -18,9 +18,9 @@ The project root is the directory that has `.agent-loop/learning`, or whose `.ag
 
 Without `--root`, `compile` reads the learning root of the working directory, or of the nearest directory above it that has one, as `log-outcome` always did. A directory has a learning root if its `.agent-loop/init.json` names one, or if `.agent-loop/learning` exists. Before, `compile` only looked at `<cwd>/.agent-loop/learning`. In a nested project without a learning root, it now reads the one of the outer project, together with the `MEMORY.md` and `composer.json` there. To prevent that, create `.agent-loop/learning` in the nested project or pass `--root`.
 
-The search takes the nearest learning root whatever it holds. Before, `log-outcome` and `RecallRootResolver` skipped one without `findings/`, `proposals/`, `history/` or `templates/`, and one that `init.json` names but that does not exist. An `init.json` that is not valid JSON is now an error. `compile` prints the learning root that it read, or says that it does not exist.
+The search takes the nearest learning root whatever it holds. Before, `log-outcome` and `RecallRootResolver` skipped one without `findings/`, `proposals/`, `history/` or `templates/`, and one that `init.json` names but that does not exist. An `init.json` that is not valid JSON is now an error, also in the working directory when `--root` names a learning root elsewhere, because either project may use it. `compile` prints the learning root that it read, or says that it does not exist.
 
-`--root` names a learning root if the directory has `findings/` or `proposals/`, and otherwise a project whose learning root is read. A project with a `history/` or `templates/` directory of its own no longer counts as a learning root.
+`--root` names a project if its `.agent-loop/init.json` names a learning root. Otherwise it names a learning root if the directory has `findings/` or `proposals/`, and a project if not. A project with a `history/` or `templates/` directory of its own no longer counts as a learning root.
 
 ## `review --root` names the project
 

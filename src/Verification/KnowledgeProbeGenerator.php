@@ -151,7 +151,7 @@ final readonly class KnowledgeProbeGenerator
                     kind: 'outgoing_call',
                     targetId: $targetId,
                     question: sprintf('Which canonical method is called by `%s` at %s?', $targetId, $place)
-                        . (isset($placesWithNew[$place]) ? ' Leave out constructors.' : ''),
+                        . (isset($placesWithNew[$place]) ? ' Leave out constructors that `new` calls.' : ''),
                     acceptedAnswer: $calledId,
                 );
             }

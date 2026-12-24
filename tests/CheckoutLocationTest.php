@@ -252,6 +252,8 @@ final class CheckoutLocationTest extends TestCase
             self::assertSame('../../../first-cache/s.sqlite', $config->pathFrom($project . '/packages/a', '../../first-cache/s.sqlite'));
             self::assertSame('../../.agent-loop/map/x.json', $config->pathFrom($project . '/packages/a', $project . '/.agent-loop/map/x.json'));
             self::assertSame('x.json', $config->pathFrom($project . '/packages/a', 'a/x.json'));
+            symlink('packages/a', $project . '/linked');
+            self::assertSame('../../.agent-loop/map/x.json', $config->pathFrom($project . '/linked', $project . '/.agent-loop/map/x.json'));
             self::assertSame($this->root . '/first-cache/s.sqlite', $config->pathFrom($project . '/packages/a', $this->root . '/first-cache/s.sqlite'));
         } finally {
             chdir($previous);
