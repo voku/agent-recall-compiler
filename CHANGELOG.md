@@ -9,7 +9,7 @@ The format follows Keep a Changelog, and this project uses semantic versioning w
 ### Fixed
 
 - `log-outcome` works when only this package is installed. Since 0.30.0 it failed with `Class "voku\AgentLearning\RecallCompilationRecord" not found` as soon as a rule was evaluated, because `voku/agent-learning` is only a development dependency. Without that package it now writes one schema 1.0 line per event, which agent-learning reads as well. With it, the history is unchanged.
-- `compile` stops at an approved, applied or retired proposal file that is not valid JSON and names it. Without `voku/agent-learning` it left the rule out of the briefing and reported success.
+- `compile` stops at an approved, applied or retired proposal file that is not valid JSON and names it. Without `voku/agent-learning` it left the rule out of the briefing and reported success. `log-outcome` still accepts a draft that does not need such a file, and names it when a rule of the draft is unknown.
 - The examples run as shipped, and a test runs them. `recall-log.completed.json` was rejected by `log-outcome`, and the `project-agent-recall` skill told agents to judge every selected rule, which the current outcome contract warns against.
 - The CLI refuses input that it does not understand and names it, instead of dropping it and reporting success. `compile --descripton "..."` wrote a briefing without a description, `compile ... src/Foo.php` ignored the file, a second `--task` was ignored, `review code` ignored the options of `review blindspots`, and `review` and `prompt` ignored unknown options. The message suggests the option that was probably meant.
 - `--name=VALUE` works for every option. `review blindspots <task> --output-dir=PATH` audited `.agent-recall/current` instead of `PATH` and reported `fail`, `--focus=TEXT` was ignored, and `compile --root=PATH` was rejected.
@@ -27,7 +27,7 @@ The format follows Keep a Changelog, and this project uses semantic versioning w
 - `log-outcome` reports what it recorded, and says `Nothing to log` for a draft without guidance and operating prompts. It printed `Logged outcome successfully` for a draft that adds nothing to the history and created `history/`, which could hide the real learning root, and `compile` asked to complete and log such a draft.
 - `compile --task-brief PATH` refuses `--description`, `--file` and `--tag`, and a `--task` other than the task of the brief. It ignored them. `CompileRequest` already refused a brief together with an inline task.
 - `unknown operating prompt id` lists the known ids.
-- Two calls on one line become one verification question that asks for both. Each call had its own question with the same text but a different answer, so naming both was graded as wrong twice. The probe generator version is now `2`.
+- Two calls on one line become one verification question that asks for both. Each call had its own question with the same text but a different answer, so naming both was graded as wrong twice. No question is asked about a place where another called method cannot be verified, for example one of a PHP class; `omitted_probe_candidates` names the place. The probe generator version is now `2`.
 - A compile that is refused, for example for `--target` without `--map-index`, no longer leaves an empty output directory.
 
 ### Changed

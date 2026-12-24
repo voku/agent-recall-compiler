@@ -251,7 +251,7 @@ TXT . self::optionParser('blindspots')->describeOptions();
     private static function optionParser(string $command): OptionParser
     {
         $options = [
-            new CommandOption('root', 'PATH', 'Project that relative paths start from, or its learning root (default: <cwd>).'),
+            new CommandOption('root', 'PATH', 'Project that relative paths start from, or its learning root (default: <cwd>). A host such as agent-loop passes its own project and ignores this option.'),
             new CommandOption('output-dir', 'PATH', 'Recall output directory of the task (default: .agent-loop/recall/<task-id>, or .agent-recall/current if that has none).'),
             // A host such as agent-loop appends its configured language and tone; the first value wins.
             new CommandOption('language', 'TAG', 'Language of the review (default: en). The first value wins.', repeatable: true),

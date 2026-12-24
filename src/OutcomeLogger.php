@@ -86,7 +86,7 @@ final class OutcomeLogger
                 throw new RuntimeException('invalid or empty guidance reference in outcome list');
             }
             if (!in_array($ref, $validIds, true)) {
-                throw new RuntimeException(sprintf("referenced guidance '%s' does not exist in learning repository", $ref));
+                throw $this->unknownGuidance($root, $ref);
             }
         }
         $this->assertSelectedFeedbackIsExplicit($selected, $helpful, $irrelevant, $harmful);
@@ -221,7 +221,7 @@ final class OutcomeLogger
         $selected = [];
         foreach ($evaluatedGuidance as $eventDraft) {
             if (!isset($knownTypes[$eventDraft->guidanceId])) {
-                throw new RuntimeException(sprintf("referenced guidance '%s' does not exist in learning repository", $eventDraft->guidanceId));
+                throw $this->unknownGuidance($root, $eventDraft->guidanceId);
             }
             if ($knownTypes[$eventDraft->guidanceId] !== $eventDraft->guidanceType) {
                 throw new RuntimeException(sprintf("guidance '%s' type mismatch in outcome draft", $eventDraft->guidanceId));
@@ -339,6 +339,16 @@ final class OutcomeLogger
         }
 
         return $logged;
+    }
+
+    private function unknownGuidance(string $root, string $id): RuntimeException
+    {
+        $unreadable = $this->repository->unreadableGuidanceFiles($root);
+
+        return new RuntimeException(
+            sprintf("referenced guidance '%s' does not exist in learning repository", $id)
+            . ($unreadable === [] ? '' : '; not a readable JSON object: ' . implode(', ', $unreadable)),
+        );
     }
 
     /** @return array<string, GuidanceType> */

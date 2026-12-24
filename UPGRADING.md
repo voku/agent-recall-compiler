@@ -6,6 +6,8 @@
 
 `compile --task-brief PATH` also refuses `--description`, `--file` and `--tag`, which it ignored, and a `--task` that names another task than the brief. Put the values into the brief.
 
+PHP code that creates `Command\OptionParser` itself now passes the command name and its options.
+
 ## Artifacts name project sources relative to the project root
 
 `source_ref` and `source_path` in `facts.json` and `recall.bundle.json` hold a path relative to the project root for every source below it. Before, they repeated the path that was passed to `compile`. Bundle hashes and map digests therefore change once for the same input. Code that opens such a path resolves it against the project root. Facts of a document manifest are unchanged: their `source_ref` is relative to the manifest, and `canonical_source_ref` in the payload is relative to the project root.

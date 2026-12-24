@@ -123,12 +123,16 @@ final readonly class KnowledgeProbeGenerator
             );
         }
 
+        // A place where some called method cannot be verified has no question that a complete answer would pass.
+        /** @var array<string, true> $unverifiablePlaces */
+        $unverifiablePlaces = [];
         foreach ($map->outgoing($targetId, 'calls') as $relation) {
-            if (!$this->isEligibleRelation($relation)) {
-                continue;
-            }
             foreach ($relation->targetIds as $calledId) {
-                if (!$this->isEligibleMethodId($map, $calledId)) {
+                if (!$this->isCanonicalMethodId($calledId)) {
+                    continue;
+                }
+                if (!$this->isEligibleRelation($relation) || !$this->isEligibleMethodId($map, $calledId)) {
+                    $unverifiablePlaces[$this->sourceRef($relation)] = true;
                     continue;
                 }
                 $candidates[] = $this->relationCandidate(
@@ -143,7 +147,17 @@ final readonly class KnowledgeProbeGenerator
             }
         }
 
-        $candidates = $this->mergeSameQuestions($candidates);
+        /** @var list<ProbeCandidate> $unverifiable */
+        $unverifiable = [];
+        $verifiable = [];
+        foreach ($this->mergeSameQuestions($candidates) as $candidate) {
+            if ($candidate->kind === 'outgoing_call' && isset($unverifiablePlaces[$this->candidateSourceRef($candidate)])) {
+                $unverifiable[] = $candidate;
+            } else {
+                $verifiable[] = $candidate;
+            }
+        }
+        $candidates = $verifiable;
         usort($candidates, static function (ProbeCandidate $left, ProbeCandidate $right): int {
             $leftSourceRef = $left->provenance['source_ref'] ?? '';
             $rightSourceRef = $right->provenance['source_ref'] ?? '';
@@ -192,14 +206,18 @@ final readonly class KnowledgeProbeGenerator
 
         /** @var list<array{kind: string, evidence_ids: non-empty-list<string>, source_ref: string, reason: string}> $omittedCandidates */
         $omittedCandidates = [];
-        foreach ($omitted as $candidate) {
-            $sourceRef = $candidate->provenance['source_ref'] ?? 'unknown';
-            $omittedCandidates[] = [
-                'kind' => $candidate->kind,
-                'evidence_ids' => $candidate->evidenceIds,
-                'source_ref' => is_string($sourceRef) ? $sourceRef : 'unknown',
-                'reason' => 'maximum probe count reached',
-            ];
+        foreach ([
+            'maximum probe count reached' => $omitted,
+            'another method called at this place cannot be verified' => $unverifiable,
+        ] as $reason => $omittedForReason) {
+            foreach ($omittedForReason as $candidate) {
+                $omittedCandidates[] = [
+                    'kind' => $candidate->kind,
+                    'evidence_ids' => $candidate->evidenceIds,
+                    'source_ref' => $this->candidateSourceRef($candidate),
+                    'reason' => $reason,
+                ];
+            }
         }
 
         return new GeneratedKnowledgeProbes(
@@ -209,6 +227,13 @@ final readonly class KnowledgeProbeGenerator
             seedSha256: $seedSha256,
             generatorVersion: self::GENERATOR_VERSION,
         );
+    }
+
+    private function candidateSourceRef(ProbeCandidate $candidate): string
+    {
+        $sourceRef = $candidate->provenance['source_ref'] ?? 'unknown';
+
+        return is_string($sourceRef) ? $sourceRef : 'unknown';
     }
 
     private function relationCandidate(

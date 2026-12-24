@@ -55,7 +55,10 @@ final class RecallRepository
             }
 
             foreach ($files as $file) {
-                $guidance[] = $this->parseGuidanceFile($file, $dir);
+                $data = $this->guidanceData($file);
+                if ($data !== null) {
+                    $guidance[] = $this->parseGuidance($data, $file, $dir);
+                }
             }
         }
 
@@ -101,6 +104,9 @@ final class RecallRepository
         $retirements = [];
         foreach ($files as $file) {
             $data = $this->guidanceData($file);
+            if ($data === null) {
+                continue;
+            }
 
             $id = $data['id'] ?? null;
             if (!is_string($id) || $id === '') {
@@ -326,33 +332,37 @@ final class RecallRepository
     }
 
     /**
-     * A rule that cannot be read must not be missing from a briefing without a word.
+     * The approved, applied and retired proposal files that `loadActiveGuidance()` and `loadRetiredProposals()` skip,
+     * because they cannot be read or are not a JSON object.
      *
-     * @return array<mixed>
+     * @return list<string>
      */
-    private function guidanceData(string $file): array
+    public function unreadableGuidanceFiles(string $root): array
     {
-        $content = file_get_contents($file);
-        if ($content === false) {
-            throw new RuntimeException('cannot read guidance file: ' . $file);
+        $unreadable = [];
+        foreach (['approved', 'applied', 'retired'] as $directory) {
+            foreach (glob($root . '/proposals/' . $directory . '/*.json') ?: [] as $file) {
+                if ($this->guidanceData($file) === null) {
+                    $unreadable[] = $file;
+                }
+            }
         }
 
-        try {
-            $data = json_decode($content, true, 512, JSON_THROW_ON_ERROR);
-        } catch (\JsonException $exception) {
-            throw new RuntimeException('malformed guidance JSON in ' . $file . ': ' . $exception->getMessage());
-        }
-        if (!is_array($data)) {
-            throw new RuntimeException('guidance file must be a JSON object: ' . $file);
-        }
-
-        return $data;
+        return $unreadable;
     }
 
-    private function parseGuidanceFile(string $file, string $status): RecallGuidance
+    /** @return array<mixed>|null */
+    private function guidanceData(string $file): ?array
     {
-        $data = $this->guidanceData($file);
+        $content = file_get_contents($file);
+        $data = $content === false ? null : json_decode($content, true);
 
+        return is_array($data) ? $data : null;
+    }
+
+    /** @param array<mixed> $data */
+    private function parseGuidance(array $data, string $file, string $status): RecallGuidance
+    {
         if (isset($data['schema_version']) && $data['schema_version'] !== '1.0') {
             throw new RuntimeException("unsupported guidance schema version in file " . $file . ": " . $data['schema_version']);
         }

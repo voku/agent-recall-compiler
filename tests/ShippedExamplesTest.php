@@ -76,7 +76,8 @@ final class ShippedExamplesTest extends TestCase
         $selections = $this->history('recall-selections.jsonl');
         self::assertSame(2, substr_count($selections, "\n"));
         self::assertSame(2, substr_count($selections, $withAgentLearning ? '"schema_version":"2.0"' : '"schema_version":"1.0"'));
-        self::assertSame(1, preg_match_all('/recall-selection\.[0-9-]+\.002/', $selections));
+        self::assertSame(2, preg_match_all('/recall-selection\.[0-9-]+\.[0-9]+/', $selections, $ids));
+        self::assertCount(2, array_unique($ids[0]));
     }
 
     public function testHistoryOfAgentLearningNeedsAgentLearning(): void
@@ -106,6 +107,27 @@ final class ShippedExamplesTest extends TestCase
         self::assertFileDoesNotExist($this->root . '/out/system.md');
     }
 
+    /** The draft was compiled before the file broke, and its rule is still readable. */
+    #[DataProvider('installs')]
+    public function testUnreadableGuidanceDoesNotStopTheOutcomeOfAnotherRule(bool $withAgentLearning): void
+    {
+        $this->compile(self::COMPILATION, $withAgentLearning);
+        mkdir($this->root . '/agent-learning/proposals/retired');
+        file_put_contents($this->root . '/agent-learning/proposals/retired/proposal.2025-01-01.001.json', '{"schema_version":"1.0",');
+        file_put_contents($this->root . '/agent-learning/proposals/approved/proposal.2025-01-01.002.json', '');
+
+        [$exit, , $stderr] = $this->log('end-to-end/recall-log.completed.json', $withAgentLearning);
+        self::assertSame(0, $exit, $stderr);
+
+        // Its own rule cannot be read: the message names the files that may hold it.
+        file_put_contents($this->root . '/agent-learning/proposals/approved/proposal.2026-06-17.001.json', '{');
+        [$exit, , $stderr] = $this->log('out/recall-log.draft.json', $withAgentLearning);
+
+        self::assertSame(1, $exit);
+        self::assertStringContainsString("referenced guidance 'proposal.2026-06-17.001' does not exist in learning repository", $stderr);
+        self::assertStringContainsString('approved/proposal.2026-06-17.001.json', $stderr);
+    }
+
     private function compile(string $compilationId, bool $withAgentLearning): void
     {
         [$exit, , $stderr] = $this->recall([
@@ -127,7 +149,7 @@ final class ShippedExamplesTest extends TestCase
     private function recall(array $arguments, bool $withAgentLearning): array
     {
         $code = '$loader = require ' . var_export(dirname(__DIR__) . '/vendor/autoload.php', true) . ';'
-            . ($withAgentLearning ? '' : '$loader->setPsr4("voku\\\\AgentLearning\\\\", []);')
+            . ($withAgentLearning ? '' : '$loader->unregister(); spl_autoload_register(static fn (string $class): ?bool => str_starts_with($class, "voku\\\\AgentLearning\\\\") ? null : $loader->loadClass($class));')
             . 'exit((new voku\AgentRecallCompiler\Cli())->run($argv));';
         $process = proc_open(
             [PHP_BINARY, '-r', $code, '--', ...$arguments],
