@@ -23,6 +23,7 @@ use voku\AgentRecallCompiler\Cli;
 use voku\AgentRecallCompiler\RecallResult;
 use voku\AgentRecallCompiler\TaskBrief;
 use voku\AgentRecallCompiler\Verification\EvidenceChecklistGenerator;
+use voku\AgentRecallCompiler\Verification\KnowledgeProbe;
 use voku\AgentRecallCompiler\Verification\VerificationContextLoader;
 use voku\AgentRecallCompiler\Verification\VerificationPlanCompiler;
 
@@ -206,6 +207,49 @@ final class VerificationReviewRegressionTest extends TestCase
         );
         self::assertNotContains('method:Demo\\Controller\\Caller4::submit', $acceptedAnswers);
         self::assertLessThanOrEqual(5, count($compiled->plan->knowledgeProbes));
+    }
+
+    /** A grader needs one complete answer, so two calls on one line must not become two questions with the same text. */
+    public function testCallsAtTheSameLocationBecomeOneQuestionThatAsksForAllOfThem(): void
+    {
+        $map = $this->map();
+        $caller = 'method:Demo\\Controller\\Caller1::submit';
+        $map = new AgentMapIndex(
+            schemaVersion: $map->schemaVersion,
+            root: $map->root,
+            backend: $map->backend,
+            files: $map->files,
+            relations: [
+                ...$map->relations,
+                RelationEntry::create($caller, 'calls', ['method:Demo\\Repository\\UserRepository::persist'], 'src/Controller/Caller1.php', 3, 3, 'phpstan_resolved'),
+                RelationEntry::create($caller, 'calls', ['method:Demo\\Repository\\UserRepository::persist'], 'src/Controller/Caller1.php', 3, 3, 'confirmed'),
+            ],
+            diagnostics: $map->diagnostics,
+            fingerprint: $map->fingerprint,
+        );
+        $target = 'Demo\\Controller\\Caller1::submit';
+        $compiled = (new VerificationPlanCompiler($map))->compile(
+            new TaskBrief(id: 'EDIT-NESTED', description: 'Two calls on one line.', files: [], targets: [$target]),
+            (new EditContextPlanner())->plan($map, $target),
+            new RecallResult([], [], []),
+        );
+
+        $calls = array_values(array_filter(
+            $compiled->plan->knowledgeProbes,
+            static fn (KnowledgeProbe $probe): bool => $probe->kind === 'outgoing_call',
+        ));
+        self::assertCount(1, $calls);
+        self::assertSame(
+            'Which canonical method is called by `' . $caller . '` at src/Controller/Caller1.php:3-3? There are 2. Name all of them.',
+            $calls[0]->question,
+        );
+        self::assertCount(3, $calls[0]->evidenceIds);
+        $answer = $compiled->key->probes[$calls[0]->id];
+        self::assertSame(
+            ['method:Demo\\Repository\\UserRepository::persist, method:Demo\\Service\\UserService::save'],
+            $answer->acceptedAnswers,
+        );
+        self::assertSame($calls[0]->evidenceIds, $answer->evidenceIds);
     }
 
     private function writeSources(): void

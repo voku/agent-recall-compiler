@@ -20,6 +20,7 @@ The format follows Keep a Changelog, and this project uses semantic versioning w
 - `log-outcome` reports what it recorded, and says `Nothing to log` for a draft without guidance and operating prompts. It printed `Logged outcome successfully` for a draft that adds nothing to the history, and `compile` asked to complete and log such a draft.
 - `compile --task-brief PATH` refuses `--description`, `--file` and `--tag`, and a `--task` other than the task of the brief. It ignored them. `CompileRequest` already refused a brief together with an inline task.
 - `unknown operating prompt id` lists the known ids.
+- Two calls on one line become one verification question that asks for both. Each call had its own question with the same text but a different answer, so naming both was graded as wrong twice. The probe generator version is now `2`.
 - A compile that is refused, for example for `--target` without `--map-index`, no longer leaves an empty output directory.
 
 ### Changed

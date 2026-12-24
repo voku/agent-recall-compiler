@@ -12,7 +12,7 @@ use voku\AgentRecallCompiler\TaskBrief;
 /** Generates bounded, deterministic questions and a separate verifier answer set. */
 final readonly class KnowledgeProbeGenerator
 {
-    public const GENERATOR_VERSION = '1';
+    public const GENERATOR_VERSION = '2';
 
     private const MAX_PROBES = 5;
 
@@ -143,7 +143,7 @@ final readonly class KnowledgeProbeGenerator
             }
         }
 
-        $candidates = $this->deduplicate($candidates);
+        $candidates = $this->mergeSameQuestions($candidates);
         usort($candidates, static function (ProbeCandidate $left, ProbeCandidate $right): int {
             $leftSourceRef = $left->provenance['source_ref'] ?? '';
             $rightSourceRef = $right->provenance['source_ref'] ?? '';
@@ -313,18 +313,59 @@ final readonly class KnowledgeProbeGenerator
     }
 
     /**
+     * A question names a place, and one line can hold several calls. Asked once per call, the same text would have
+     * different answers, and a complete answer would match none of them.
+     *
      * @param list<ProbeCandidate> $candidates
      * @return list<ProbeCandidate>
      */
-    private function deduplicate(array $candidates): array
+    private function mergeSameQuestions(array $candidates): array
     {
-        /** @var array<string, ProbeCandidate> $unique */
-        $unique = [];
+        /** @var array<string, non-empty-list<ProbeCandidate>> $byQuestion */
+        $byQuestion = [];
         foreach ($candidates as $candidate) {
-            $unique[$candidate->identity()] = $candidate;
+            $byQuestion[$candidate->question][] = $candidate;
         }
 
-        return array_values($unique);
+        return array_map($this->merge(...), array_values($byQuestion));
+    }
+
+    /** @param non-empty-list<ProbeCandidate> $candidates */
+    private function merge(array $candidates): ProbeCandidate
+    {
+        $first = $candidates[0];
+        if (count($candidates) === 1) {
+            return $first;
+        }
+
+        $answers = $this->sortedUniqueNonEmpty(array_merge(...array_map(
+            static fn (ProbeCandidate $candidate): array => $candidate->acceptedAnswers,
+            $candidates,
+        )));
+        $states = $this->sortedUniqueNonEmpty(array_merge(...array_map(
+            static fn (ProbeCandidate $candidate): array => $candidate->reconciliationStates,
+            $candidates,
+        )));
+
+        return new ProbeCandidate(
+            priority: $first->priority,
+            kind: $first->kind,
+            target: $first->target,
+            question: $first->question . (count($answers) === 1 ? '' : sprintf(' There are %d. Name all of them.', count($answers))),
+            answerFormat: $first->answerFormat,
+            // One accepted answer is one complete answer, so it names every method.
+            acceptedAnswers: [implode(', ', $answers)],
+            evidenceIds: $this->sortedUniqueNonEmpty(array_merge(...array_map(
+                static fn (ProbeCandidate $candidate): array => $candidate->evidenceIds,
+                $candidates,
+            ))),
+            reconciliationStates: $states,
+            sourceHashes: $this->sortedUnique(array_merge(...array_map(
+                static fn (ProbeCandidate $candidate): array => $candidate->sourceHashes,
+                $candidates,
+            ))),
+            provenance: ['resolution' => implode(', ', $states)] + $first->provenance,
+        );
     }
 
     /**

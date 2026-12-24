@@ -145,7 +145,7 @@ final class VerificationPlanTest extends TestCase
         self::assertContains('target_resolvable', $gateKinds);
         self::assertContains('approved_validation_command', $gateKinds);
         self::assertContains('agent_loop_verify', $gateKinds);
-        self::assertSame('1', $first->plan->generator['version']);
+        self::assertSame('2', $first->plan->generator['version']);
         self::assertStringStartsWith('sha256:', $first->plan->generator['seed_sha256']);
         self::assertSame($first->plan->mapDigest, $first->key->mapDigest);
         self::assertStringStartsWith('sha256:', $first->key->planSha256);
