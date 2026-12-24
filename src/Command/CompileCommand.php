@@ -376,9 +376,9 @@ final class CompileCommand
     {
         $command = 'vendor/bin/agent-recall-compiler log-outcome';
         if ($explicitRoot !== null && trim($explicitRoot) !== '') {
-            $command .= ' --root ' . $this->shellArgument($explicitRoot);
+            $command .= ' --root=' . $this->shellArgument($explicitRoot);
         }
-        $command .= ' --draft ' . $this->shellArgument($draftPath) . ' --by <actor> --commit <sha>';
+        $command .= ' --draft=' . $this->shellArgument($draftPath) . ' --by <actor> --commit <sha>';
 
         return "After implementation and validation, complete the draft and log it:\n"
             . '  ' . $command . "\n"

@@ -53,8 +53,8 @@ final readonly class RecallRootConfig
         }
 
         // ".." leaves the directory that a link leads to, not the one that has the link.
-        $from = explode('/', trim(realpath($directory) ?: self::absolute($directory), '/'));
-        $to = explode('/', trim($target ?? self::absolute($path), '/'));
+        $from = explode('/', trim(self::withSlashes(realpath($directory) ?: self::absolute($directory)), '/'));
+        $to = explode('/', trim(self::withSlashes($target ?? self::absolute($path)), '/'));
         while ($from !== [] && $to !== [] && $from[0] === $to[0]) {
             array_shift($from);
             array_shift($to);
@@ -110,11 +110,11 @@ final readonly class RecallRootConfig
         return $real === null ? null : self::below($root, $real);
     }
 
-    /** An absolute path without `.` and `..`. */
+    /** An absolute path without `.` and `..`. The parent of a link is the parent of what it leads to. */
     private static function absolute(string $path): string
     {
         $given = self::isAbsolute($path) ? $path : getcwd() . '/' . $path;
-        $separated = DIRECTORY_SEPARATOR === '\\' ? str_replace('\\', '/', $given) : $given;
+        $separated = self::withSlashes($given);
         if (preg_match('~/(?:\.{0,2}/|\.{1,2}$)~', $separated) !== 1) {
             return $given;
         }
@@ -122,17 +122,25 @@ final readonly class RecallRootConfig
         $parts = [];
         foreach (explode('/', $separated) as $position => $part) {
             if ($part === '..') {
-                $parts = count($parts) > 1 ? array_slice($parts, 0, -1) : $parts;
+                $directory = implode('/', $parts);
+                // What follows may be missing or have a fragment, so the whole path cannot be asked for its target.
+                $parts = match (true) {
+                    count($parts) === 1 => $parts,
+                    is_link($directory) && ($target = realpath($directory)) !== false => explode('/', rtrim(self::withSlashes(dirname($target)), '/')),
+                    default => array_slice($parts, 0, -1),
+                };
             } elseif ($position === 0 || ($part !== '' && $part !== '.')) {
                 $parts[] = $part;
             }
         }
-        $absolute = implode('/', $parts) ?: '/';
 
-        // ".." after a link leaves the directory that the link leads to.
-        $real = realpath($given);
+        return implode('/', $parts) ?: '/';
+    }
 
-        return $real === false || $real === realpath($absolute) ? $absolute : $real;
+    /** Elsewhere than on Windows, a backslash is part of a name. */
+    private static function withSlashes(string $path): string
+    {
+        return DIRECTORY_SEPARATOR === '\\' ? str_replace('\\', '/', $path) : $path;
     }
 
     private static function isAbsolute(string $path): bool

@@ -357,7 +357,8 @@ final class RecallRepository
         $content = file_get_contents($file);
         $data = $content === false ? null : json_decode($content, true);
 
-        return is_array($data) ? $data : null;
+        // Decoded to an array, a list cannot be told from an object.
+        return is_array($data) && str_starts_with(ltrim((string) $content), '{') ? $data : null;
     }
 
     /** @param array<mixed> $data */

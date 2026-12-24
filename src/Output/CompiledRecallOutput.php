@@ -65,6 +65,12 @@ final readonly class CompiledRecallOutput
         return $this->describedTaskId === $taskId;
     }
 
+    /** The task that the compilation metadata claims, or null when it names none. */
+    public function describedTaskId(): ?string
+    {
+        return $this->describedTaskId;
+    }
+
     public function compilationId(): ?string
     {
         return $this->compilationId;

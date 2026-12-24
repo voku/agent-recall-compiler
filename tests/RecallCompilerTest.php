@@ -1418,8 +1418,8 @@ final class RecallCompilerTest extends TestCase
         self::assertStringContainsString(
             "- recall-log.draft.json\n"
             . "After implementation and validation, complete the draft and log it:\n"
-            . '  vendor/bin/agent-recall-compiler log-outcome --root ' . $this->root
-            . ' --draft ' . escapeshellarg($outputDir . '/recall-log.draft.json') . " --by <actor> --commit <sha>\n"
+            . '  vendor/bin/agent-recall-compiler log-outcome --root=' . $this->root
+            . ' --draft=' . escapeshellarg($outputDir . '/recall-log.draft.json') . " --by <actor> --commit <sha>\n"
             . "  <actor>: who did the work (agent or human name)\n"
             . "  <sha>: the commit the outcome describes, or working-tree\n",
             $stdout,

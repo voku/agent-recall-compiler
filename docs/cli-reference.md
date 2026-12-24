@@ -256,7 +256,7 @@ vendor/bin/agent-recall-compiler review blindspots PROJECT-367
 vendor/bin/agent-recall-compiler review code PROJECT-367
 ```
 
-Without `--output-dir`, `review` reads `.agent-loop/recall/<task-id>`, where `compile` writes by default. For a task that has no compiled output there it reads `.agent-recall/current`. `--root` names the project, or its learning root as for `compile`, and relative paths start from that project. `compile` always writes below the working directory, so run both in the project, or pass `--output-dir`.
+Without `--output-dir`, `review` reads `.agent-loop/recall/<task-id>`, where `compile` writes by default. For a task that has no compiled output there it reads `.agent-recall/current`. It refuses a directory whose output names another task. `--root` names the project, or its learning root as for `compile`, and relative paths start from that project. `compile` always writes below the working directory, so run both in the project, or pass `--output-dir`.
 
 `review blindspots` writes the blind-spot Markdown/JSON/prompt artifact set under the Recall reviews directory. `review code` writes the code-review prompt artifact.
 

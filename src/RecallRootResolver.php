@@ -18,7 +18,7 @@ final readonly class RecallRootResolver
     {
         $root = $this->pathResolver->resolve($explicitRoot);
         $activeConstraintsDir = 'constraints/active';
-        $projectRoot = $this->projectDirectory($root, $explicitRoot) ?? $this->normalize($root);
+        $projectRoot = null;
         $configPath = $root . '/config.json';
 
         if (is_file($configPath)) {
@@ -47,7 +47,12 @@ final readonly class RecallRootResolver
             }
         }
 
-        return new RecallRootConfig($root, $activeConstraintsDir, $projectRoot);
+        return new RecallRootConfig(
+            $root,
+            $activeConstraintsDir,
+            // Only a learning root that does not name its project depends on the configuration of the directories around.
+            $projectRoot ?? $this->projectDirectory($root, $explicitRoot) ?? $this->normalize($root),
+        );
     }
 
     /**

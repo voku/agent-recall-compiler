@@ -144,7 +144,7 @@ final class ReviewCli
         $directories = $outputDir === '' ? [self::compileDirectory($taskId), self::FORMER_DIRECTORY] : [$outputDir];
         foreach ([$project, $learningRoot] as $workspace) {
             foreach ($directories as $candidate) {
-                if (is_file($workspace . '/' . $candidate . '/meta.json')) {
+                if (ReviewedOutput::existsFor($workspace . '/' . $candidate, $taskId)) {
                     return $workspace;
                 }
             }
@@ -242,13 +242,13 @@ final class ReviewCli
 
     private function runCode(string $taskId, string $outputDir, ReviewPromptOptions $promptOptions): int
     {
+        $prompt = (new CodeReviewPromptBuilder($this->workspacePath))->build($taskId, $outputDir, $promptOptions, $this->coverageClaims);
         $relativeDirectory = rtrim($outputDir, '/') . '/reviews';
         $directory = str_starts_with($relativeDirectory, '/') ? $relativeDirectory : rtrim($this->workspacePath, '/') . '/' . $relativeDirectory;
         if (!is_dir($directory) && !mkdir($directory, 0o775, true) && !is_dir($directory)) {
             throw new RuntimeException('Unable to create review directory: ' . $directory);
         }
 
-        $prompt = (new CodeReviewPromptBuilder($this->workspacePath))->build($taskId, $outputDir, $promptOptions, $this->coverageClaims);
         $path = $directory . '/' . $taskId . '.code.prompt.md';
         ReviewFileWriter::write($this->workspacePath, $path, $prompt);
 

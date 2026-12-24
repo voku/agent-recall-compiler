@@ -571,6 +571,86 @@ final class CliInputTest extends TestCase
         self::assertFileDoesNotExist($this->root . '/.agent-recall/current/reviews/DEMO-2.blindspots.md');
     }
 
+    public function testReviewRefusesTheOutputOfAnotherTask(): void
+    {
+        $this->guidance('.agent-loop/learning');
+        $compile = ['compile', '--description', 'Greet', '--file', 'src/Greeter.php'];
+        [$exit, , $stderr] = $this->recall([...$compile, '--task', 'DEMO-1', '--output-dir', '.agent-recall/current']);
+        self::assertSame(0, $exit, $stderr);
+
+        foreach (['blindspots', 'code'] as $command) {
+            foreach ([[], ['--root', '.'], ['--output-dir', '.agent-recall/current'], ['--output-dir', $this->root . '/.agent-recall/current']] as $options) {
+                [$exit, $stdout, $stderr] = $this->recall(['review', $command, 'DEMO-2', ...$options]);
+                self::assertSame(1, $exit, $stdout);
+                self::assertSame('', $stdout);
+                self::assertSame(
+                    '[ERROR] The compiled output in ' . $this->root . '/.agent-recall/current is for task DEMO-1, not for DEMO-2.'
+                    . " Run compile for DEMO-2, or name the directory of its output with --output-dir.\n",
+                    $stderr,
+                );
+            }
+        }
+        self::assertDirectoryDoesNotExist($this->root . '/.agent-recall/current/reviews');
+    }
+
+    public function testReviewLooksForItsTaskBelowTheLearningRootToo(): void
+    {
+        $this->guidance('.agent-loop/learning');
+        foreach (['DEMO-1' => '.agent-recall/current', 'DEMO-2' => '.agent-loop/learning/.agent-recall/current'] as $task => $directory) {
+            [$exit, , $stderr] = $this->recall(['compile', '--task', $task, '--description', 'Greet', '--file', 'src/Greeter.php', '--output-dir', $directory]);
+            self::assertSame(0, $exit, $stderr);
+        }
+
+        [$exit, $stdout, $stderr] = $this->recall(['review', 'blindspots', 'DEMO-2', '--root', '.']);
+
+        self::assertSame(0, $exit, $stdout . $stderr);
+        self::assertFileExists($this->root . '/.agent-loop/learning/.agent-recall/current/reviews/DEMO-2.blindspots.md');
+    }
+
+    public function testThePrintedLogCommandAcceptsPathsThatStartWithDashes(): void
+    {
+        $this->guidance('--rules');
+        [$exit, $stdout, $stderr] = $this->recall(['compile', '--task', 'DEMO-1', '--description', 'Greet', '--file', 'src/Greeter.php', '--root=--rules', '--output-dir=--out']);
+        self::assertSame(0, $exit, $stderr);
+        self::assertStringContainsString(' log-outcome --root=--rules --draft=--out/recall-log.draft.json --by <actor>', $stdout);
+
+        [, , $stderr] = $this->recall(['log-outcome', '--root=--rules', '--draft=--out/recall-log.draft.json', '--by', 'agent', '--commit', 'working-tree']);
+
+        self::assertStringNotContainsString('requires a value', $stderr);
+        self::assertStringNotContainsString('Unknown option', $stderr);
+    }
+
+    public function testConfiguredProjectRootIsUsedWithoutLookingForAProject(): void
+    {
+        $this->guidance('rules');
+        file_put_contents($this->root . '/rules/config.json', '{"schema_version":"1.0","project_root":".."}');
+        mkdir($this->root . '/cwd/.agent-loop', 0o775, true);
+        file_put_contents($this->root . '/cwd/.agent-loop/init.json', '{broken');
+
+        [$exit, $stdout, $stderr] = $this->recall(['compile', '--task', 'DEMO-1', '--description', 'Greet', '--file', 'src/Greeter.php', '--root', '../rules'], '/cwd');
+
+        self::assertSame(0, $exit, $stderr);
+        self::assertStringContainsString('selected guidance: 1', $stdout);
+    }
+
+    public function testAListIsNotAProposal(): void
+    {
+        $this->guidance('.agent-loop/learning');
+        foreach (['approved', 'applied', 'retired'] as $status) {
+            $file = $this->root . '/.agent-loop/learning/proposals/' . $status . '/list.json';
+            if (!is_dir(dirname($file))) {
+                mkdir(dirname($file));
+            }
+            file_put_contents($file, ' [{"id":"retired.rule"}]');
+
+            [$exit, , $stderr] = $this->recall(['compile', '--task', 'DEMO-1', '--description', 'Greet', '--file', 'src/Greeter.php']);
+
+            self::assertSame(1, $exit);
+            self::assertSame('Error: guidance is not a readable JSON object: ' . $file . "\n", $stderr);
+            unlink($file);
+        }
+    }
+
     public function testReviewPrefersTheOutputOfTheProjectToOldOutputBelowTheLearningRoot(): void
     {
         $this->guidance('.agent-loop/learning');

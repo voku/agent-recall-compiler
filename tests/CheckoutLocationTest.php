@@ -206,6 +206,31 @@ final class CheckoutLocationTest extends TestCase
         }
     }
 
+    public function testParentOfALinkIsTheParentOfItsTargetForAMissingFileToo(): void
+    {
+        $project = $this->root . '/project';
+        mkdir($project . '/src', 0o775, true);
+        mkdir($this->root . '/shared/sub', 0o775, true);
+        file_put_contents($this->root . '/shared/index.json', '{}');
+        symlink($this->root . '/shared/sub', $project . '/linked');
+        symlink($project . '/src', $this->root . '/shared/back');
+        $config = new RecallRootConfig($project . '/.agent-loop/learning', 'constraints/active', $project);
+        $previous = (string) getcwd();
+
+        try {
+            chdir($project);
+            foreach (['index.json', 'index.json#target', 'none.sqlite', 'none.json#target', 'sub/../none.json'] as $file) {
+                self::assertSame('linked/../' . $file, $config->resolveArgument('linked/../' . $file, mayBeMissing: true));
+                self::assertSame($project . '/linked/../' . $file, $config->projectSourceRef($project . '/linked/../' . $file));
+            }
+            self::assertSame('../shared/none.sqlite', $config->pathFrom($project, 'linked/../none.sqlite'));
+            self::assertSame('none.json#target', $config->projectSourceRef($project . '/linked/../back/../none.json#target'));
+            self::assertSame('none.json#target', $config->projectSourceRef($project . '/src/../missing/../none.json#target'));
+        } finally {
+            chdir($previous);
+        }
+    }
+
     public function testSearchIndexBesideTheProjectKeepsItsPath(): void
     {
         $project = $this->root . '/first';
