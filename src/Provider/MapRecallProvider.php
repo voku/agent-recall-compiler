@@ -56,7 +56,7 @@ final readonly class MapRecallProvider implements RecallProvider
     public function collect(TaskBrief $task, RecallRootConfig $rootConfig): RecallProviderResult
     {
         $map = $this->reader->read($this->indexPath);
-        $runtimeMap = $this->withRuntimeRoot($map);
+        $runtimeMap = RuntimeMap::at($map, $this->sourceRoot);
         $facts = [$this->snapshotFact($map)];
 
         $filesByPath = [];
@@ -124,12 +124,8 @@ final readonly class MapRecallProvider implements RecallProvider
             $facts[] = $searchFact;
         }
 
-        $sourceDigest = hash_file('sha256', $this->indexPath);
-        if (!is_string($sourceDigest)) {
-            throw new RuntimeException('cannot hash agent-map index: ' . $this->indexPath);
-        }
-
-        return new RecallProviderResult('sha256:' . $sourceDigest, $facts);
+        // The digest agent-map owns: it leaves out the directory the index was built in, which the file names.
+        return new RecallProviderResult($map->mapDigest(), $facts);
     }
 
     /**
@@ -236,23 +232,6 @@ final readonly class MapRecallProvider implements RecallProvider
     private function corpusProvider(SearchIndexStore $store): ?CorpusEmbeddingProvider
     {
         return $store->semanticProvider();
-    }
-
-    private function withRuntimeRoot(AgentMapIndex $map): AgentMapIndex
-    {
-        $root = ($this->sourceRoot === null || trim($this->sourceRoot) === '')
-            ? $map->root
-            : rtrim($this->sourceRoot, '/\\');
-
-        return new AgentMapIndex(
-            schemaVersion: $map->schemaVersion,
-            root: $root,
-            backend: $map->backend,
-            files: $map->files,
-            relations: $map->relations,
-            diagnostics: $map->diagnostics,
-            fingerprint: $map->fingerprint,
-        );
     }
 
     private function snapshotFact(AgentMapIndex $map): RecallFact

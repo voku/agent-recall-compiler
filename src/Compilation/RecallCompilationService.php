@@ -81,7 +81,9 @@ final class RecallCompilationService
                 $retiredProposals,
                 $factCandidates,
             );
-            $snapshotProviders[] = ['manifest' => $manifest->toArray(), 'source_digest' => $result->sourceDigest];
+            $manifestData = $manifest->toArray();
+            $manifestData['source_paths'] = array_map($rootConfig->projectSourceRef(...), $manifestData['source_paths']);
+            $snapshotProviders[] = ['manifest' => $manifestData, 'source_digest' => $result->sourceDigest];
         }
 
         // An unconfigured Map provider means no indexed symbol facts were compiled.
@@ -109,7 +111,10 @@ final class RecallCompilationService
             }
         }
 
-        $factResolution = (new FactResolver())->resolve($factCandidates);
+        $factResolution = (new FactResolver())->resolve(array_map(
+            static fn (RecallFact $fact): RecallFact => $fact->withSourceRef($rootConfig->projectSourceRef($fact->sourceRef)),
+            $factCandidates,
+        ));
         $scopeResolution = (new TaskScopeResolver())->resolve($task, $factResolution->facts);
         $selection = $this->decisionEngine->decide(
             $scopeResolution->effectiveTask,
@@ -123,10 +128,11 @@ final class RecallCompilationService
         $selection = $this->preferLoadedCanonicalHomes($selection, $activeGuidance, $factResolution->facts);
         $this->assertSelectedGuidanceValidationEntryPointsAreLive($selection, $rootConfig->projectRoot);
 
-        $snapshot = new CompilationSnapshot(CanonicalJson::digest($this->taskArray($task)), $snapshotProviders);
+        $taskData = $this->taskArray($task, $rootConfig);
+        $snapshot = new CompilationSnapshot(CanonicalJson::digest($taskData), $snapshotProviders);
         $bundle = [
             'schema_version' => '1.0',
-            'task' => $this->taskArray($task),
+            'task' => $taskData,
             'effective_scope' => $scopeResolution->toArray(),
             'snapshot' => $snapshot->toArray(),
             'selected_guidance' => array_map(static fn ($item): string => $item->id, $selection->selectedGuidance),
@@ -382,7 +388,7 @@ final class RecallCompilationService
     }
 
     /** @return array<string, mixed> */
-    private function taskArray(TaskBrief $task): array
+    private function taskArray(TaskBrief $task, RecallRootConfig $rootConfig): array
     {
         $data = [
             'id' => $task->id,
@@ -393,7 +399,7 @@ final class RecallCompilationService
             'validation' => $task->validation,
             'status' => $task->status,
             'revision' => $task->revision,
-            'source_path' => $task->sourcePath,
+            'source_path' => $task->sourcePath === null ? null : $rootConfig->projectSourceRef($task->sourcePath),
             'tags' => $task->tags,
             'behavior_anchors' => $task->behaviorAnchors,
             'targets' => $task->targets,

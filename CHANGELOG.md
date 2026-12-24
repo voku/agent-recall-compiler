@@ -14,6 +14,8 @@ The format follows Keep a Changelog, and this project uses semantic versioning w
 - A task description may start with `--`. `RecallCompiler::compile()` threw `Option --description requires a value.` for an `InlineCompileTask` with such a description. On the command line, write `--description=VALUE`.
 - `compile --help`, `log-outcome --help` and `prompt --help` print the options of that command and exit 0. They exited 1 before. `help` also lists the `review` commands and their options.
 - `help | head` no longer prints a PHP notice about a broken pipe.
+- The same repository gives the same `recall.bundle.json` hash in every directory. Artifacts named the task brief, the operating-prompt manifest, the agent-map index and `composer.json` by the absolute path they were passed with, so two checkouts of one commit had different hashes and the briefing contained a path of the machine. A source below the project root is now named relative to it; a source elsewhere keeps its path.
+- `map_digest` in the edit context and in the verification plan is the digest of the stored agent-map index again. Recall left out the local bindings and exits of the index before it computed the digest, so it matched no map.
 
 ## [0.31.4] - 2026-12-23
 

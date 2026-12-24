@@ -1,0 +1,155 @@
+<?php
+
+declare(strict_types=1);
+
+namespace voku\AgentRecallCompiler\Tests;
+
+use FilesystemIterator;
+use PHPUnit\Framework\TestCase;
+use RecursiveDirectoryIterator;
+use RecursiveIteratorIterator;
+use SplFileInfo;
+use voku\AgentMap\Index\AgentMapIndex;
+use voku\AgentMap\Index\FileEntry;
+use voku\AgentMap\Index\IndexWriter;
+use voku\AgentMap\Index\LocalBindingEntry;
+use voku\AgentRecallCompiler\CompileRequest;
+use voku\AgentRecallCompiler\CompileResult;
+use voku\AgentRecallCompiler\RecallCompiler;
+use voku\AgentRecallCompiler\RecallRootConfig;
+
+/** @internal */
+final class CheckoutLocationTest extends TestCase
+{
+    private string $root;
+
+    protected function setUp(): void
+    {
+        $this->root = (string) realpath(sys_get_temp_dir()) . '/agent-recall-location-' . bin2hex(random_bytes(6));
+    }
+
+    protected function tearDown(): void
+    {
+        $entries = new RecursiveIteratorIterator(
+            new RecursiveDirectoryIterator($this->root, FilesystemIterator::SKIP_DOTS),
+            RecursiveIteratorIterator::CHILD_FIRST,
+        );
+        foreach ($entries as $entry) {
+            self::assertInstanceOf(SplFileInfo::class, $entry);
+            $entry->isDir() && !$entry->isLink() ? rmdir($entry->getPathname()) : unlink($entry->getPathname());
+        }
+        rmdir($this->root);
+    }
+
+    public function testTheSameRepositoryGivesTheSameArtifactsInEveryDirectory(): void
+    {
+        $first = $this->compile($this->root . '/first');
+        $second = $this->compile($this->root . '/some/deeper/second');
+
+        self::assertSame($first->bundleSha256, $second->bundleSha256);
+        foreach (['recall.bundle.json', 'facts.json', 'selection-report.json', 'system.md', 'system.reviewer.md', 'validation-plan.md', 'meta.json'] as $artifact) {
+            self::assertFileEquals($first->outputDirectory . '/' . $artifact, $second->outputDirectory . '/' . $artifact);
+            self::assertStringNotContainsString($this->root, (string) file_get_contents($first->outputDirectory . '/' . $artifact), $artifact);
+        }
+    }
+
+    public function testSourcesAreNamedRelativeToTheProjectRoot(): void
+    {
+        $result = $this->compile($this->root . '/first');
+
+        /** @var array{facts: list<array{id: string, source_ref: string}>, task: array{source_path: string}, snapshot: array{providers: list<array{manifest: array{id: string, source_paths: list<string>}}>}} $bundle */
+        $bundle = json_decode((string) file_get_contents($result->bundlePath()), true, 512, JSON_THROW_ON_ERROR);
+        $sources = array_column($bundle['facts'], 'source_ref', 'id');
+        self::assertSame('composer.json', $sources['project.capabilities']);
+        self::assertSame('.agent-loop/map/php-symbols.json', $sources['map.snapshot']);
+        self::assertSame('prompts.json#trace', $sources['operating-prompt.trace']);
+        self::assertSame('brief.json', $sources['task.DEMO-1']);
+        self::assertSame('brief.json', $bundle['task']['source_path']);
+
+        $providers = array_column(array_column($bundle['snapshot']['providers'], 'manifest'), 'source_paths', 'id');
+        self::assertSame(['.agent-loop/map/php-symbols.json', '.'], $providers['agent-map']);
+        self::assertSame(['prompts.json'], $providers['operating-prompts']);
+    }
+
+    public function testEveryMapFactNamesTheDigestOfTheIndexedMap(): void
+    {
+        $result = $this->compile($this->root . '/first');
+
+        /** @var array{facts: list<array{id: string, payload: array<string, mixed>}>} $facts */
+        $facts = json_decode((string) file_get_contents($result->outputDirectory . '/facts.json'), true, 512, JSON_THROW_ON_ERROR);
+        $digests = [];
+        foreach ($facts['facts'] as $fact) {
+            if (isset($fact['payload']['map_digest'])) {
+                $digests[$fact['id']] = $fact['payload']['map_digest'];
+            }
+        }
+
+        $expected = $this->map($this->root . '/first')->mapDigest();
+        self::assertSame(['map.file.src/Greeter.php' => $expected, 'map.snapshot' => $expected], $digests);
+    }
+
+    public function testSourceOutsideTheProjectRootKeepsItsPath(): void
+    {
+        mkdir($this->root . '/project/src', 0o775, true);
+        mkdir($this->root . '/project-other', 0o775, true);
+        file_put_contents($this->root . '/project/src/a.json', '{}');
+        file_put_contents($this->root . '/project-other/a.json', '{}');
+        symlink($this->root . '/project', $this->root . '/link');
+        $config = new RecallRootConfig($this->root . '/project/.agent-loop/learning', 'constraints/active', $this->root . '/project');
+
+        self::assertSame('src/a.json', $config->projectSourceRef($this->root . '/project/src/a.json'));
+        self::assertSame('src/a.json#id', $config->projectSourceRef($this->root . '/project/src/a.json#id'));
+        self::assertSame('src/a.json#id', $config->projectSourceRef($this->root . '/link/src/a.json#id'));
+        self::assertSame('.', $config->projectSourceRef($this->root . '/project'));
+        self::assertSame('.', $config->projectSourceRef($this->root . '/project/'));
+        self::assertSame($this->root . '/project-other/a.json', $config->projectSourceRef($this->root . '/project-other/a.json'));
+        self::assertSame('agent-learning:note.1', $config->projectSourceRef('agent-learning:note.1'));
+        self::assertSame('inline', $config->projectSourceRef('inline'));
+
+        $parentOfWorkingDirectory = new RecallRootConfig($this->root, 'constraints/active', dirname((string) getcwd()));
+        self::assertFileExists('composer.json');
+        self::assertSame('composer.json', $parentOfWorkingDirectory->projectSourceRef('composer.json'));
+
+        $withoutProject = new RecallRootConfig($this->root, 'constraints/active');
+        self::assertSame($this->root . '/project/src/a.json', $withoutProject->projectSourceRef($this->root . '/project/src/a.json'));
+    }
+
+    private function compile(string $project): CompileResult
+    {
+        foreach (['src', 'docs', '.agent-loop/learning', '.agent-loop/map'] as $directory) {
+            mkdir($project . '/' . $directory, 0o775, true);
+        }
+        file_put_contents($project . '/src/Greeter.php', "<?php\n\nfinal class Greeter {}\n");
+        file_put_contents($project . '/composer.json', '{"name":"demo/app","require":{"php":"^8.3"},"scripts":{"ci":"phpunit"}}');
+        file_put_contents($project . '/MEMORY.md', "# Memory\n\n- Use strict types.\n");
+        file_put_contents($project . '/docs/greeting.md', "# Greeting\n");
+        file_put_contents($project . '/docs/recall.json', '{"schema_version":"1.0","documents":[{"id":"demo.greeting","type":"adr","source":"greeting.md","scope":["/"]}]}');
+        file_put_contents($project . '/prompts.json', '{"schema_version":"1.0","prompts":[{"id":"trace","level":1,"template":"Trace the greeting."}]}');
+        file_put_contents($project . '/brief.json', '{"schema_version":"1.0","id":"DEMO-1","description":"Greet politely","files":["src/Greeter.php"],"operating_prompts":[{"id":"trace","arguments":{}}]}');
+        (new IndexWriter())->write($this->map($project), $project . '/.agent-loop/map/php-symbols.json', 'json');
+
+        return (new RecallCompiler())->compile(new CompileRequest(
+            learningRoot: $project . '/.agent-loop/learning',
+            taskBrief: $project . '/brief.json',
+            outputDirectory: $project . '/.agent-loop/recall/DEMO-1',
+            operatingPromptManifests: [$project . '/prompts.json'],
+            documentManifests: [$project . '/docs/recall.json'],
+            mapIndex: $project . '/.agent-loop/map/php-symbols.json',
+            mapRoot: $project,
+            compilationId: 'compilation.DEMO-1',
+        ));
+    }
+
+    private function map(string $project): AgentMapIndex
+    {
+        $file = $project . '/src/Greeter.php';
+
+        return new AgentMapIndex(
+            schemaVersion: '2.0',
+            root: $project,
+            backend: 'simple',
+            files: [new FileEntry('src/Greeter.php', 'sha256:' . hash_file('sha256', $file), '', [])],
+            localBindings: [LocalBindingEntry::create('method:Greeter::greet', 'name', 'src/Greeter.php', 3, 3, 'string', 'literal')],
+        );
+    }
+}

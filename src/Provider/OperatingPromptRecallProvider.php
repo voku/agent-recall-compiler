@@ -69,7 +69,7 @@ final readonly class OperatingPromptRecallProvider implements RecallProvider
                 'operating-prompt.' . $request->id,
                 'operating_prompt',
                 $task->status === 'approved' ? 'approved_session_brief' : 'task_input',
-                $recipe->sourceRef,
+                $rootConfig->projectSourceRef($recipe->sourceRef),
                 $task->scopes === [] ? $task->files : $task->scopes,
                 [
                     'prompt_id' => $request->id,
