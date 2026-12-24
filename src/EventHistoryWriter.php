@@ -139,13 +139,18 @@ final class EventHistoryWriter
     /**
      * One schema 2.0 line per compilation of the batch: its shared data once, selected guidance in full,
      * excluded guidance as guidance ID to event ID. agent-learning owns that record's shape and reads
-     * it back as the events it stands for.
+     * it back as the events it stands for. It is an optional package: without it each event has its own
+     * schema 1.0 line, which agent-learning reads as well.
      *
      * @param list<RecallSelectionEvent> $events
      * @return list<string>
      */
     private function encodeCompilations(array $events, string $path): array
     {
+        if (!class_exists(RecallCompilationRecord::class)) {
+            return $this->encodeLines($events, $path);
+        }
+
         $compilations = [];
         foreach ($events as $event) {
             $data = $event->toArray();
@@ -161,7 +166,7 @@ final class EventHistoryWriter
     }
 
     /**
-     * @param list<GuidanceOutcomeEvent>|list<OperatingPromptOutcomeEvent> $events
+     * @param list<RecallSelectionEvent>|list<GuidanceOutcomeEvent>|list<OperatingPromptOutcomeEvent> $events
      * @return list<string>
      */
     private function encodeLines(array $events, string $path): array
@@ -329,11 +334,17 @@ final class EventHistoryWriter
                     throw new RuntimeException(sprintf('JSONL record must be an object in %s:%d', $path, $index));
                 }
                 /** @var array<string, mixed> $record */
-                if (RecallCompilationRecord::isCompilation($record)) {
+                if (($record['schema_version'] ?? '1.0') === '1.0') {
+                    $events = [$record];
+                } elseif (!class_exists(RecallCompilationRecord::class)) {
+                    throw new RuntimeException(sprintf(
+                        'unsupported event schema version in %s:%d; to read compilation records, install voku/agent-learning ^0.27',
+                        $path,
+                        $index,
+                    ));
+                } elseif (RecallCompilationRecord::isCompilation($record)) {
                     // A compilation record stands for several events; each is checked as if it had its own line.
                     $events = RecallCompilationRecord::expand($record, $path, $index);
-                } elseif (($record['schema_version'] ?? '1.0') === '1.0') {
-                    $events = [$record];
                 } else {
                     throw new RuntimeException(sprintf('unsupported event schema version in %s:%d', $path, $index));
                 }

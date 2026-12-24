@@ -8,6 +8,9 @@ The format follows Keep a Changelog, and this project uses semantic versioning w
 
 ### Fixed
 
+- `log-outcome` works when only this package is installed. Since 0.30.0 it failed with `Class "voku\AgentLearning\RecallCompilationRecord" not found` as soon as a rule was evaluated, because `voku/agent-learning` is only a development dependency. Without that package it now writes one schema 1.0 line per event, which agent-learning reads as well. With it, the history is unchanged.
+- `compile` stops at an approved, applied or retired proposal file that is not valid JSON and names it. Without `voku/agent-learning` it left the rule out of the briefing and reported success.
+- The examples run as shipped, and a test runs them. `recall-log.completed.json` was rejected by `log-outcome`, and the `project-agent-recall` skill told agents to judge every selected rule, which the current outcome contract warns against.
 - The CLI refuses input that it does not understand and names it, instead of dropping it and reporting success. `compile --descripton "..."` wrote a briefing without a description, `compile ... src/Foo.php` ignored the file, a second `--task` was ignored, `review code` ignored the options of `review blindspots`, and `review` and `prompt` ignored unknown options. The message suggests the option that was probably meant.
 - `--name=VALUE` works for every option. `review blindspots <task> --output-dir=PATH` audited `.agent-recall/current` instead of `PATH` and reported `fail`, `--focus=TEXT` was ignored, and `compile --root=PATH` was rejected.
 - `log-outcome` refuses a draft given both as `--draft` and as an argument. It logged the first and did not mention the other.
