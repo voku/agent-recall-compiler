@@ -89,7 +89,7 @@ final class KanbanContextRecallProvider implements RecallProvider
     /** @return array<string, mixed> */
     private function readContextFile(string $contextPath): array
     {
-        $content = file_get_contents($contextPath);
+        $content = is_file($contextPath) ? file_get_contents($contextPath) : false;
         if ($content === false) {
             throw new RuntimeException('cannot read kanban context: ' . $contextPath);
         }

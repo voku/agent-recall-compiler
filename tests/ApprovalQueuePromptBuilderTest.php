@@ -5,6 +5,7 @@ declare(strict_types=1);
 namespace voku\AgentRecallCompiler\Tests;
 
 use PHPUnit\Framework\TestCase;
+use RuntimeException;
 use voku\AgentRecallCompiler\Reflection\ApprovalQueuePromptBuilder;
 
 /**
@@ -30,7 +31,30 @@ final class ApprovalQueuePromptBuilderTest extends TestCase
 
     public function testAnEmptyQueueSaysSoInsteadOfRenderingAnEmptyForm(): void
     {
-        self::assertStringContainsString('approval queue is empty', (new ApprovalQueuePromptBuilder())->build($this->root));
+        $prompt = (new ApprovalQueuePromptBuilder())->build($this->root);
+
+        self::assertStringContainsString('approval queue is empty', $prompt);
+        self::assertStringContainsString('Learning root: ' . $this->root, $prompt);
+    }
+
+    public function testAMissingLearningRootIsNotAnEmptyQueue(): void
+    {
+        $this->expectException(RuntimeException::class);
+        $this->expectExceptionMessage('learning root does not exist: ' . $this->root . '/typo');
+
+        (new ApprovalQueuePromptBuilder())->build($this->root . '/typo');
+    }
+
+    public function testTheMemoryOfTheProjectIsReadWhereverTheLearningRootIs(): void
+    {
+        $this->candidate('proposal.2026-08-14.001', 'Derived state paths');
+        $project = $this->root . '/project';
+        mkdir($project);
+        file_put_contents($project . '/MEMORY.md', "| Derived state paths | one owner | src |\n");
+
+        $prompt = (new ApprovalQueuePromptBuilder())->build($this->root, projectRoot: $project);
+
+        self::assertStringContainsString('already in its target: YES', $prompt);
     }
 
     public function testACandidateAlreadyInItsTargetIsDistinguishedFromOneThatIsNot(): void

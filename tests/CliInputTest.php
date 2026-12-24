@@ -328,6 +328,30 @@ final class CliInputTest extends TestCase
         self::assertSame('TODO.md', $this->sources('/.agent-loop/recall/DEMO-1')['kanban.DEMO-1'] ?? null);
     }
 
+    public function testMissingKanbanContextIsNamedWithoutAPhpWarning(): void
+    {
+        [$exit, $stdout, $stderr] = $this->recall(['compile', '--task', 'DEMO-1', '--description', 'Greet', '--kanban-context', 'none.json']);
+
+        self::assertSame(1, $exit);
+        self::assertSame("Error: cannot read kanban context: none.json\n", $stderr . $stdout);
+    }
+
+    public function testApprovalQueueReadsTheMemoryOfAProjectWithAConfiguredLearningRoot(): void
+    {
+        $this->guidance('infra/doc/agent-learning');
+        mkdir($this->root . '/infra/doc/agent-learning/proposals/candidate');
+        file_put_contents($this->root . '/infra/doc/agent-learning/proposals/candidate/proposal.2026-06-17.002.json', '{"id":"proposal.2026-06-17.002","target":"Greeting"}');
+        file_put_contents($this->root . '/MEMORY.md', "| Greeting | say hello | src |\n");
+
+        [$exit, $stdout, $stderr] = $this->recall(['prompt', 'approval-queue', '--root', '.']);
+        self::assertSame(0, $exit, $stderr);
+        self::assertStringContainsString('already in its target: YES', $stdout);
+
+        [$exit, $stdout, $stderr] = $this->recall(['prompt', 'approval-queue', '--root', 'typo']);
+        self::assertSame(1, $exit, $stdout);
+        self::assertStringContainsString('learning root does not exist: typo', $stderr);
+    }
+
     /** A learning root is the nearest one that exists or is configured, whatever it holds. */
     #[DataProvider('innerLearningRoots')]
     public function testTheNearestLearningRootIsRead(string $configured, string $directory, string $expected): void

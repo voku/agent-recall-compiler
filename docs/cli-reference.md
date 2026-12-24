@@ -33,14 +33,14 @@ Relative paths are resolved from the Learning root. Without configuration, the c
 
 ```bash
 vendor/bin/agent-recall-compiler compile \
-  --root infra/doc/agent-learning \
   --task "PROJECT-367" \
   --description "Implement the new region-aware menu navigation" \
   --file "src/Navigation/MenuEntry.php" \
   --file "tests/Navigation/MenuEntryTest.php" \
-  --output-dir ".agent-recall/current" \
   --compilation-id "compilation.PROJECT-367.2026-06-18.001"
 ```
+
+`compile` reads the learning root of the project and writes to `.agent-loop/recall/<task-id>`. `--root` and `--output-dir` name another place.
 
 The compiler prepares replayable task evidence, the human/model-readable briefing, validation obligations, and outcome drafts. It does not execute implementation work, the L2 construction pass, or validation commands.
 
@@ -49,14 +49,14 @@ The compiler prepares replayable task evidence, the human/model-readable briefin
 Use `--target` with an `agent-map` index when the task has an exact `Class::method` edit target:
 
 ```bash
+vendor/bin/agent-map build --paths=src
+
 vendor/bin/agent-recall-compiler compile \
-  --root infra/doc/agent-learning \
   --task "PROJECT-367" \
   --description "Reject inactive users before persistence" \
   --target "App\\Service\\UserService::save" \
   --map-index ".agent-map/php-symbols.json" \
-  --map-root "$PWD" \
-  --output-dir ".agent-recall/current"
+  --map-root "$PWD"
 ```
 
 `--target` is repeatable and requires `--map-index`. The index may be JSON or TOON. `--map-root` changes only the runtime checkout root used for source freshness and materialization, which is useful when the index was built inside Docker.
@@ -71,14 +71,12 @@ When `agent-map` has a derived search index, `--map-search-index` can add ranked
 vendor/bin/agent-map search-index build --database ".agent-map/search.sqlite"
 
 vendor/bin/agent-recall-compiler compile \
-  --root infra/doc/agent-learning \
   --task "PROJECT-367" \
   --description "Dunning reminder mails are sent twice for the same overdue invoice" \
   --map-index ".agent-map/php-symbols.json" \
   --map-root "$PWD" \
   --map-search-index ".agent-map/search.sqlite" \
-  --map-search-limit 8 \
-  --output-dir ".agent-recall/current"
+  --map-search-limit 8
 ```
 
 `--map-search-index` requires `--map-index`, and both must describe the same map snapshot. A snapshot mismatch is reported as a stale status fact rather than silently ranking against an older index.
@@ -91,7 +89,6 @@ A standalone compile may read task metadata from a JSON file:
 
 ```bash
 vendor/bin/agent-recall-compiler compile \
-  --root infra/doc/agent-learning \
   --task-brief "task-brief.json"
 ```
 
@@ -234,8 +231,7 @@ After execution and required validation, complete the generated draft and log th
 
 ```bash
 vendor/bin/agent-recall-compiler log-outcome \
-  --root infra/doc/agent-learning \
-  --draft ".agent-recall/current/recall-log.draft.json" \
+  --draft ".agent-loop/recall/PROJECT-367/recall-log.draft.json" \
   --by "<agent-or-human>" \
   --commit "<commit-or-working-tree>"
 ```
@@ -255,11 +251,9 @@ See [Guidance event history](guidance-events.md) for event shape, withholding se
 After implementation validation and before lifecycle close-out, Recall can generate deterministic blind-spot reports and review prompts without calling an LLM from the CLI:
 
 ```bash
-vendor/bin/agent-recall-compiler review blindspots PROJECT-367 \
-  --output-dir ".agent-recall/current"
+vendor/bin/agent-recall-compiler review blindspots PROJECT-367
 
-vendor/bin/agent-recall-compiler review code PROJECT-367 \
-  --output-dir ".agent-recall/current"
+vendor/bin/agent-recall-compiler review code PROJECT-367
 ```
 
 Without `--output-dir`, `review` reads `.agent-loop/recall/<task-id>`, where `compile` writes by default. For a task that has no compiled output there it reads `.agent-recall/current`. `--root` names the project, or its learning root as for `compile`, and relative paths start from that project. `compile` always writes below the working directory, so run both in the project, or pass `--output-dir`.

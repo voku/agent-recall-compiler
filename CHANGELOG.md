@@ -28,6 +28,9 @@ The format follows Keep a Changelog, and this project uses semantic versioning w
 - `compile --task-brief PATH` refuses `--description`, `--file` and `--tag`, and a `--task` other than the task of the brief. It ignored them. `CompileRequest` already refused a brief together with an inline task.
 - `unknown operating prompt id` lists the known ids.
 - Two calls on one line become one verification question that asks for both. Each call had its own question with the same text but a different answer, so naming both was graded as wrong twice. No question is asked about a place where another called method cannot be verified, for example one of a PHP class; `omitted_probe_candidates` names the place. The probe generator version is now `2`.
+- `prompt approval-queue` refuses a learning root that does not exist. It reported an empty queue with nothing to decide. For an empty queue it now names the learning root, and it reads the `MEMORY.md` of a project whose learning root `.agent-loop/init.json` names, so it can tell whether a proposal is already applied.
+- `compile --kanban-context` with a file that does not exist no longer prints a PHP warning before the error.
+- The commands in the documentation and in the consumer skill run as written in a new project. Some lacked `vendor/bin/`, and others named a learning root that a new project does not have.
 - A compile that is refused, for example for `--target` without `--map-index`, no longer leaves an empty output directory.
 
 ### Changed

@@ -172,9 +172,11 @@ final class Cli
             ]))->parse($tokens);
             $root = $parsed->stringOption('root')
                 ?? throw new InvalidArgumentException('prompt approval-queue requires --root <learning-root>.');
+            $rootConfig = (new RecallRootResolver())->resolve($root);
             fwrite(STDOUT, (new ApprovalQueuePromptBuilder())->build(
-                (new RecallRootResolver())->resolve($root)->root,
+                $rootConfig->root,
                 $parsed->stringOption('memory'),
+                $rootConfig->projectRoot,
             ));
 
             return 0;

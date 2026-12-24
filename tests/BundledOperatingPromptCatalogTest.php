@@ -142,7 +142,7 @@ final class BundledOperatingPromptCatalogTest extends TestCase
 
         self::assertStringNotContainsString('infra/doc/agent-learning', $skill);
         self::assertStringNotContainsString('.agent-recall-output', $skill);
-        self::assertStringContainsString('<cwd>/.agent-loop/learning', $skill);
+        self::assertStringContainsString('<project>/.agent-loop/learning, or paths.learning_root in <project>/.agent-loop/init.json', $skill);
         self::assertStringContainsString('<cwd>/.agent-loop/recall/<task-id>', $skill);
 
         $cliFile = (new ReflectionClass(Cli::class))->getFileName();

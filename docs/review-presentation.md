@@ -3,8 +3,8 @@
 The review CLI accepts presentation options without changing deterministic audit findings or their report identity:
 
 ```bash
-agent-recall-compiler review blindspots TASK-1 --language de --tone direct --focus 'rollback after timeout'
-agent-recall-compiler review code TASK-1 --language de
+vendor/bin/agent-recall-compiler review blindspots TASK-1 --language de --tone direct --focus 'rollback after timeout'
+vendor/bin/agent-recall-compiler review code TASK-1 --language de
 ```
 
 `--language` accepts a BCP 47 language tag and asks the receiving reviewer to write translated headings and explanatory prose in that language. Source excerpts, identifiers, paths, citations, and required machine-readable status tokens remain exact. The generated prompt keeps its canonical internal instructions and evidence in their original language.

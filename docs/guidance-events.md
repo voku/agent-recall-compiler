@@ -11,10 +11,8 @@ Pass one explicitly when the caller already owns a stable compilation identity:
 
 ```bash
 vendor/bin/agent-recall-compiler compile \
-  --root infra/doc/agent-learning \
   --task PROJECT-123 \
   --file src/Auth/UserService.php \
-  --output-dir .agent-recall/current \
   --compilation-id compilation.PROJECT-123.2026-06-18.001
 ```
 
@@ -77,8 +75,7 @@ For a finalized row:
 
 ```bash
 vendor/bin/agent-recall-compiler log-outcome \
-  --root infra/doc/agent-learning \
-  --draft .agent-recall/current/recall-log.draft.json \
+  --draft .agent-loop/recall/PROJECT-123/recall-log.draft.json \
   --by "Lars Moelleken" \
   --commit abc1234
 ```
