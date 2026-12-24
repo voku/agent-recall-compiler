@@ -6,6 +6,10 @@ namespace voku\AgentRecallCompiler\Review;
 
 use InvalidArgumentException;
 use RuntimeException;
+use voku\AgentRecallCompiler\Command\CommandOption;
+use voku\AgentRecallCompiler\Command\OptionParser;
+use voku\AgentRecallCompiler\Command\ParsedOptions;
+use voku\AgentRecallCompiler\RecallRootResolver;
 
 final class ReviewCli
 {
@@ -14,7 +18,14 @@ final class ReviewCli
 
     private ?ReviewCheckpoint $reviewCheckpoint = null;
 
-    public function __construct(private readonly string $workspacePath) {}
+    /**
+     * @param bool $rootNamesWorkspace Whether `--root` replaces the workspace, as on the command line. A host such as
+     *                                 agent-loop passes its workspace here, and its own `--root` has no effect.
+     */
+    public function __construct(
+        private readonly string $workspacePath,
+        private readonly bool $rootNamesWorkspace = false,
+    ) {}
 
     /**
      * The same CLI with unverified implementing-agent coverage claims for the `blindspots` and `code` prompts.
@@ -55,7 +66,7 @@ final class ReviewCli
         $command = array_shift($tokens) ?? 'help';
 
         if (in_array($command, ['help', '--help', '-h', ''], true)) {
-            echo $this->usage();
+            echo self::usage();
             return 0;
         }
 
@@ -63,24 +74,51 @@ final class ReviewCli
             return $this->unknownCommand($command);
         }
 
-        if (count($tokens) === 1 && in_array($tokens[0], ['--help', '-h'], true)) {
-            echo $this->usage();
+        if (OptionParser::asksForHelp($tokens)) {
+            echo self::usage();
             return 0;
         }
 
-        if ($command === 'first-draft') {
-            if ($tokens !== []) {
-                fwrite(\STDERR, "[ERROR] review first-draft accepts no arguments or options.\n");
-                return 1;
+        try {
+            if ($command === 'first-draft') {
+                (new OptionParser('review first-draft', []))->parse($tokens);
+                echo (new FirstDraftReviewPromptBuilder())->build() . "\n";
+                return 0;
             }
 
-            echo (new FirstDraftReviewPromptBuilder())->build() . "\n";
-            return 0;
+            $parsed = self::optionParser($command)->parse($tokens);
+        } catch (InvalidArgumentException $exception) {
+            fwrite(\STDERR, '[ERROR] ' . $exception->getMessage() . "\n");
+            return 1;
+        }
+        $root = $parsed->stringOption('root');
+        if ($root === null || !$this->rootNamesWorkspace) {
+            return $this->review($command, $parsed);
         }
 
-        $parsed = $this->parseOptions($tokens);
-        $taskId = $parsed['arguments'][0] ?? '';
-        $outputDir = $this->stringOption($parsed['options'], 'output-dir');
+        try {
+            $workspacePath = (new RecallRootResolver())->resolve($root)->root;
+        } catch (RuntimeException $exception) {
+            fwrite(\STDERR, '[ERROR] ' . $exception->getMessage() . "\n");
+            return 1;
+        }
+
+        return $this->inWorkspace($workspacePath)->review($command, $parsed);
+    }
+
+    private function inWorkspace(string $workspacePath): self
+    {
+        $cli = new self($workspacePath);
+        $cli->coverageClaims = $this->coverageClaims;
+        $cli->reviewCheckpoint = $this->reviewCheckpoint;
+
+        return $cli;
+    }
+
+    private function review(string $command, ParsedOptions $parsed): int
+    {
+        $taskId = $parsed->arguments[0] ?? '';
+        $outputDir = $parsed->stringOption('output-dir');
         if ($outputDir === null || trim($outputDir) === '') {
             $outputDir = '.agent-recall/current';
         }
@@ -91,16 +129,15 @@ final class ReviewCli
         }
 
         try {
-            return match ($command) {
-                'blindspots' => $this->runBlindspots(
+            return $command === 'blindspots'
+                ? $this->runBlindspots(
                     $taskId,
                     $outputDir,
-                    $this->contractRevision($parsed['options']),
-                    $this->implementationSnapshot($parsed['options']),
-                    $this->promptOptions($parsed['options']),
-                ),
-                'code' => $this->runCode($taskId, $outputDir, $this->promptOptions($parsed['options'])),
-            };
+                    $this->contractRevision($parsed),
+                    $this->implementationSnapshot($parsed),
+                    $this->promptOptions($parsed),
+                )
+                : $this->runCode($taskId, $outputDir, $this->promptOptions($parsed));
         } catch (RuntimeException|InvalidArgumentException $exception) {
             fwrite(\STDERR, '[ERROR] ' . $exception->getMessage() . "\n");
             return 1;
@@ -160,11 +197,11 @@ final class ReviewCli
     private function unknownCommand(string $command): int
     {
         fwrite(\STDERR, "Unknown review command: {$command}\n\n");
-        fwrite(\STDERR, $this->usage());
+        fwrite(\STDERR, self::usage());
         return 1;
     }
 
-    private function usage(): string
+    public static function usage(): string
     {
         return <<<'TXT'
 agent-recall-compiler review - deterministic evidence audits and review-prompt helpers.
@@ -181,52 +218,41 @@ Commands:
   blindspots <task-id>  Run a deterministic prerequisite/evidence audit and emit the semantic L2 blind-spot review prompt. The command does not execute that semantic review.
   code <task-id>        Generate an L2 code-review prompt from recall artifacts and task files.
 
-TXT;
+Options of blindspots and code, as --name VALUE or --name=VALUE:
+
+TXT . self::optionParser('blindspots')->describeOptions();
     }
 
-    /**
-     * @param list<string> $tokens
-     * @return array{options: array<string, list<string>>, arguments: list<string>}
-     */
-    private function parseOptions(array $tokens): array
+    private static function optionParser(string $command): OptionParser
     {
-        $options = [];
-        $arguments = [];
-        $i = 0;
-        $count = count($tokens);
-        while ($i < $count) {
-            $token = $tokens[$i];
-            if (str_starts_with($token, '--')) {
-                $name = substr($token, 2);
-                $value = '';
-                if ($i + 1 < $count && !str_starts_with($tokens[$i + 1], '--')) {
-                    $value = $tokens[$i + 1];
-                    $i++;
-                }
-                $options[$name][] = $value;
-            } else {
-                $arguments[] = $token;
-            }
-            $i++;
+        $options = [
+            new CommandOption('root', 'PATH', 'Learning root, or a project that has one. Relative paths start from the learning root (default: <cwd>).'),
+            new CommandOption('output-dir', 'PATH', 'Recall output directory of the task (default: .agent-recall/current).'),
+            // A host such as agent-loop appends its configured language and tone; the first value wins.
+            new CommandOption('language', 'TAG', 'Language of the review (default: en). The first value wins.', repeatable: true),
+            new CommandOption('tone', 'measured|direct|unflinching', 'Tone of the review (default: measured). The first value wins.', repeatable: true),
+            new CommandOption('focus', 'TEXT', 'One line the review looks at first.'),
+        ];
+        if ($command === 'blindspots') {
+            $options[] = new CommandOption('contract-revision', 'N', 'Contract revision, for blindspots only. Requires --implementation-snapshot.');
+            $options[] = new CommandOption('implementation-snapshot', 'sha256:DIGEST', 'Snapshot digest, for blindspots only. Requires --contract-revision.');
         }
 
-        return ['options' => $options, 'arguments' => $arguments];
+        return new OptionParser('review ' . $command, $options, maxArguments: 1);
     }
 
-    /** @param array<string, list<string>> $options */
-    private function promptOptions(array $options): ReviewPromptOptions
+    private function promptOptions(ParsedOptions $options): ReviewPromptOptions
     {
         return new ReviewPromptOptions(
-            language: $this->stringOption($options, 'language') ?? 'en',
-            tone: $this->stringOption($options, 'tone') ?? 'measured',
-            focus: $this->stringOption($options, 'focus'),
+            language: $options->stringOption('language') ?? 'en',
+            tone: $options->stringOption('tone') ?? 'measured',
+            focus: $options->stringOption('focus'),
         );
     }
 
-    /** @param array<string, list<string>> $options */
-    private function contractRevision(array $options): ?int
+    private function contractRevision(ParsedOptions $options): ?int
     {
-        $value = $this->stringOption($options, 'contract-revision');
+        $value = $options->stringOption('contract-revision');
         if ($value === null) {
             return null;
         }
@@ -237,10 +263,9 @@ TXT;
         return (int) $value;
     }
 
-    /** @param array<string, list<string>> $options */
-    private function implementationSnapshot(array $options): ?string
+    private function implementationSnapshot(ParsedOptions $options): ?string
     {
-        $value = $this->stringOption($options, 'implementation-snapshot');
+        $value = $options->stringOption('implementation-snapshot');
         if ($value === null) {
             return null;
         }
@@ -250,11 +275,5 @@ TXT;
         }
 
         return $value;
-    }
-
-    /** @param array<string, list<string>> $options */
-    private function stringOption(array $options, string $name): ?string
-    {
-        return $options[$name][0] ?? null;
     }
 }

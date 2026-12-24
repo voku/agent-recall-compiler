@@ -1,5 +1,9 @@
 # Upgrading
 
+## The CLI refuses unknown options and arguments
+
+`compile`, `log-outcome`, `prompt` and `review` now exit 1 for an option or argument they do not know, and for a second value of an option that takes one. `review` still accepts `--language` and `--tone` more than once and uses the first. Before, they ignored it and reported success. A script that fails after the upgrade passed something that never had an effect: remove it, or correct the name that the message suggests.
+
 ## Packaged skills and prompt assets move to `resources/skills/`
 
 Skills and operating-prompt catalogs shipped by this package have moved from the repository root `skills/` to `resources/skills/`:

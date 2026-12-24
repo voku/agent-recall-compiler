@@ -6,6 +6,15 @@ The format follows Keep a Changelog, and this project uses semantic versioning w
 
 ## [Unreleased]
 
+### Fixed
+
+- The CLI refuses input that it does not understand and names it, instead of dropping it and reporting success. `compile --descripton "..."` wrote a briefing without a description, `compile ... src/Foo.php` ignored the file, a second `--task` was ignored, `review code` ignored the options of `review blindspots`, and `review` and `prompt` ignored unknown options. The message suggests the option that was probably meant.
+- `--name=VALUE` works for every option. `review blindspots <task> --output-dir=PATH` audited `.agent-recall/current` instead of `PATH` and reported `fail`, `--focus=TEXT` was ignored, and `compile --root=PATH` was rejected.
+- `log-outcome` refuses a draft given both as `--draft` and as an argument. It logged the first and did not mention the other.
+- A task description may start with `--`. `RecallCompiler::compile()` threw `Option --description requires a value.` for an `InlineCompileTask` with such a description. On the command line, write `--description=VALUE`.
+- `compile --help`, `log-outcome --help` and `prompt --help` print the options of that command and exit 0. They exited 1 before. `help` also lists the `review` commands and their options.
+- `help | head` no longer prints a PHP notice about a broken pipe.
+
 ## [0.31.4] - 2026-12-23
 
 ### Fixed

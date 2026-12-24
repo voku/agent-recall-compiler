@@ -47,19 +47,44 @@ final class CompileCommand
 {
     private readonly RecallRootResolver $rootResolver;
     private readonly RecallPromptBuilder $promptBuilder;
-    private readonly OptionParser $optionParser;
 
     public function __construct(private readonly bool $reportToStdout = true)
     {
         $this->rootResolver = new RecallRootResolver();
         $this->promptBuilder = new RecallPromptBuilder();
-        $this->optionParser = new OptionParser();
+    }
+
+    public static function optionParser(): OptionParser
+    {
+        return new OptionParser('compile', [
+            new CommandOption('root', 'PATH', 'Learning root (default: <cwd>/.agent-loop/learning).'),
+            new CommandOption('task-brief', 'PATH', 'Path to JSON task brief file.'),
+            new CommandOption('output-dir', 'PATH', 'Compile output (default: <cwd>/.agent-loop/recall/<task-id>).'),
+            new CommandOption('task', 'ID', 'Inline task ID selector.'),
+            new CommandOption('description', 'DESC', 'Inline task description text.'),
+            new CommandOption('file', 'PATH', 'Inline changed file path.', repeatable: true),
+            new CommandOption('target', 'CLASS::METHOD', 'Exact agent-map edit target. Requires --map-index.', repeatable: true),
+            new CommandOption('tag', 'LABEL', 'Inline relevance tag (domain/system/capability).', repeatable: true),
+            new CommandOption('operating-prompt', 'JSON', 'Task-selected operating prompt request.', repeatable: true),
+            new CommandOption('operating-prompt-source', 'bundled', 'Use the Recall-owned bundled consumer manifest.'),
+            new CommandOption('operating-prompt-manifest', 'PATH', 'Versioned custom operating prompt manifest.', repeatable: true),
+            new CommandOption('feedback', 'PATH', 'Untrusted peer-agent feedback file to assess (JSON or text).'),
+            new CommandOption('map-index', 'PATH', 'Agent-map JSON or TOON index. Required when --target is used.'),
+            new CommandOption('map-root', 'PATH', 'Project root used to verify map entries when the index came from another runtime.'),
+            new CommandOption('map-search-index', 'PATH', 'Derived agent-map search database (agent-map search-index build). Adds ranked candidates.'),
+            new CommandOption('map-search-limit', 'N', 'How many ranked candidates to include (default 8).'),
+            new CommandOption('edit-focus', 'TEXT', 'Narrow target source context around this literal.', repeatable: true),
+            new CommandOption('itp-source-hints', 'PATH', 'Optional JSON from itp-context-source-hints (checked against source hashes).'),
+            new CommandOption('kanban-context', 'PATH', 'Optional stable JSON projection owned by the board integration.'),
+            new CommandOption('document-manifest', 'PATH', 'Git-tracked scoped skill/ADR manifest.', repeatable: true),
+            new CommandOption('compilation-id', 'ID', 'Stable ID for this compile session.'),
+        ]);
     }
 
     /** @param list<string> $tokens */
     public function run(array $tokens): int
     {
-        $parsed = $this->optionParser->parse($tokens);
+        $parsed = self::optionParser()->parse($tokens);
         $rootConfig = $this->rootResolver->resolve($parsed->stringOption('root'));
 
         $targets = $parsed->stringOptions('target');

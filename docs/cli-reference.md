@@ -4,6 +4,18 @@
 
 The README keeps the entry path short; this document holds the operational details that would otherwise turn the README back into a second manual.
 
+## Options and arguments
+
+Every option takes a value, as `--name VALUE` or `--name=VALUE`. A value that starts with `--` needs the second form:
+
+```bash
+vendor/bin/agent-recall-compiler compile --task "PROJECT-367" --description="--dry-run is ignored"
+```
+
+Input that a command does not know is refused with exit code 1, and the message names it. This covers a misspelled option, an option of another command, an argument without its option, a draft given twice to `log-outcome`, and a second value for an option that takes one. Nothing is compiled or audited in that case. `review` is the exception for `--language` and `--tone`: a host may append its own defaults, so the first value wins.
+
+`vendor/bin/agent-recall-compiler help` lists every command and option. `compile --help`, `log-outcome --help`, `prompt --help` and `review --help` list those of one command.
+
 ## Learning-root configuration
 
 A Learning root may define `config.json` so consumers do not hard-code the active constraint manifest directory:

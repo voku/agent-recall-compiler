@@ -7,8 +7,10 @@ namespace voku\AgentRecallCompiler;
 use InvalidArgumentException;
 use RuntimeException;
 use Throwable;
+use voku\AgentRecallCompiler\Command\CommandOption;
 use voku\AgentRecallCompiler\Command\CompileCommand;
 use voku\AgentRecallCompiler\Command\LogOutcomeCommand;
+use voku\AgentRecallCompiler\Command\OptionParser;
 use voku\AgentRecallCompiler\Reflection\ApprovalQueuePromptBuilder;
 use voku\AgentRecallCompiler\Reflection\ExplorePromptBuilder;
 use voku\AgentRecallCompiler\Reflection\FutureWorkPromptBuilder;
@@ -27,6 +29,12 @@ final class Cli
         $tokens = $argv;
         array_shift($tokens);
         $command = array_shift($tokens) ?? 'help';
+
+        if (in_array($command, ['compile', 'log-outcome', 'prompt'], true) && OptionParser::asksForHelp($tokens)) {
+            fwrite(STDOUT, "Usage: agent-recall-compiler " . $this->commandHelp($command));
+
+            return 0;
+        }
 
         try {
             return match ($command) {
@@ -49,41 +57,39 @@ final class Cli
 
     private function helpCommand(): int
     {
-        fwrite(STDOUT, "Usage: agent-recall-compiler <command> [options]\n\n");
-        fwrite(STDOUT, "Commands:\n");
-        fwrite(STDOUT, "  compile             Compile briefing prompts for a given task.\n");
-        fwrite(STDOUT, "  log-outcome         Log a session's outcome feedback back into learning history.\n");
-        fwrite(STDOUT, "  prompt              Render context-light prompt helpers such as future-work reflection.\n");
-        fwrite(STDOUT, "  review              Generate deterministic blind-spot reports and L2 review prompts.\n\n");
-        fwrite(STDOUT, "Prompt usage:\n");
-        fwrite(STDOUT, "  prompt future-work [--scope project|task]\n  prompt explore\n  prompt next-step\n  prompt guidance-gaps\n  prompt approval-queue --root <learning-root> [--memory PATH]\n\n");
-        fwrite(STDOUT, "Options:\n");
-        fwrite(STDOUT, "  --root PATH              Learning root (default: <cwd>/.agent-loop/learning).\n");
-        fwrite(STDOUT, "  --task-brief PATH        Path to JSON task brief file.\n");
-        fwrite(STDOUT, "  --output-dir PATH        Compile output (default: <cwd>/.agent-loop/recall/<task-id>).\n");
-        fwrite(STDOUT, "  --task ID                Inline task ID selector.\n");
-        fwrite(STDOUT, "  --description DESC       Inline task description text.\n");
-        fwrite(STDOUT, "  --file PATH              Inline changed file path. Repeatable.\n");
-        fwrite(STDOUT, "  --target CLASS::METHOD   Exact agent-map edit target. Requires --map-index. Repeatable.\n");
-        fwrite(STDOUT, "  --tag LABEL              Inline relevance tag (domain/system/capability). Repeatable.\n");
-        fwrite(STDOUT, "  --operating-prompt JSON  Task-selected operating prompt request. Repeatable.\n");
-        fwrite(STDOUT, "  --operating-prompt-source bundled  Use the Recall-owned bundled consumer manifest.\n");
-        fwrite(STDOUT, "  --operating-prompt-manifest PATH  Versioned custom operating prompt manifest. Repeatable.\n");
-        fwrite(STDOUT, "  --feedback PATH          Untrusted peer-agent feedback file to assess (JSON or text).\n");
-        fwrite(STDOUT, "  --map-index PATH         Agent-map JSON or TOON index. Required when --target is used.\n");
-        fwrite(STDOUT, "  --map-root PATH          Project root used to verify map entries when the index came from another runtime.\n");
-        fwrite(STDOUT, "  --map-search-index PATH  Derived agent-map search database (agent-map search-index build). Adds ranked candidates.\n");
-        fwrite(STDOUT, "  --map-search-limit N     How many ranked candidates to include (default 8).\n");
-        fwrite(STDOUT, "  --edit-focus TEXT        Narrow target source context around this literal. Repeatable.\n");
-        fwrite(STDOUT, "  --itp-source-hints PATH  Optional JSON from itp-context-source-hints (checked against source hashes).\n");
-        fwrite(STDOUT, "  --kanban-context PATH    Optional stable JSON projection owned by the board integration.\n");
-        fwrite(STDOUT, "  --document-manifest PATH Git-tracked scoped skill/ADR manifest. Repeatable.\n");
-        fwrite(STDOUT, "  --compilation-id ID      Stable ID for this compile session.\n");
-        fwrite(STDOUT, "  --draft PATH             Outcome draft file path for log-outcome.\n");
-        fwrite(STDOUT, "  --by ACTOR               Actor name for log-outcome.\n");
-        fwrite(STDOUT, "  --commit HASH            Commit hash or reference for log-outcome.\n\n");
+        // One write: with several, a reader such as `head` that stops early makes PHP print a broken-pipe notice.
+        fwrite(STDOUT, <<<'TXT'
+            Usage: agent-recall-compiler <command> [options]
+
+            Commands:
+              compile             Compile briefing prompts for a given task.
+              log-outcome         Log a session's outcome feedback back into learning history.
+              prompt              Render context-light prompt helpers such as future-work reflection.
+              review              Generate deterministic blind-spot reports and L2 review prompts.
+
+            Run 'agent-recall-compiler <command> --help' for one command.
+
+
+            TXT
+            . 'Usage: ' . implode("\nUsage: ", array_map($this->commandHelp(...), ['prompt', 'compile', 'log-outcome']))
+            . "\n" . ReviewCli::usage());
 
         return 0;
+    }
+
+    private function commandHelp(string $command): string
+    {
+        $valueForms = "Options take a value as --name VALUE or --name=VALUE.\n";
+
+        return match ($command) {
+            'compile' => "compile (--task ID | --task-brief PATH) [options]\n\nOptions:\n"
+                . CompileCommand::optionParser()->describeOptions() . $valueForms,
+            'log-outcome' => "log-outcome --draft PATH --by ACTOR --commit HASH [--root PATH]\n\nOptions:\n"
+                . LogOutcomeCommand::optionParser()->describeOptions() . $valueForms,
+            default => "prompt <name>\n\n"
+                . "  prompt future-work [--scope project|task]\n  prompt explore\n  prompt next-step\n  prompt guidance-gaps\n"
+                . "  prompt approval-queue --root <learning-root> [--memory PATH]\n",
+        };
     }
 
     private function unknownCommand(string $command): int
@@ -91,12 +97,6 @@ final class Cli
         fwrite(STDERR, "Unknown command: " . $command . "\n");
         fwrite(STDERR, "Run 'agent-recall-compiler help' to view usage.\n");
         return 1;
-    }
-
-    /** @param list<string> $tokens */
-    private function rootOption(array $tokens): ?string
-    {
-        return $this->optionValue($tokens, 'root');
     }
 
     /**
@@ -111,9 +111,9 @@ final class Cli
         }
         $cwd = rtrim(str_replace('\\', '/', $cwd), '/');
 
+        // Defaults go first, so an option without a value at the end is not followed by one.
         if ($this->optionValue($tokens, 'root') === null) {
-            $tokens[] = '--root';
-            $tokens[] = $cwd . '/.agent-loop/learning';
+            array_unshift($tokens, '--root', $cwd . '/.agent-loop/learning');
         }
 
         if ($this->optionValue($tokens, 'output-dir') !== null) {
@@ -132,8 +132,7 @@ final class Cli
             throw new InvalidArgumentException('Task id cannot be used as the default recall output directory: ' . $taskId);
         }
 
-        $tokens[] = '--output-dir';
-        $tokens[] = $cwd . '/.agent-loop/recall/' . $taskId;
+        array_unshift($tokens, '--output-dir', $cwd . '/.agent-loop/recall/' . $taskId);
 
         return $tokens;
     }
@@ -171,53 +170,51 @@ final class Cli
         $promptName = array_shift($tokens) ?? '';
 
         if ($promptName === 'approval-queue') {
-            $rootOption = $this->rootOption($tokens);
-            $learningRoot = $rootOption !== null
-                ? (new RecallRootResolver())->resolve($rootOption)->root
-                : throw new InvalidArgumentException('prompt approval-queue requires --root <learning-root>.');
+            $parsed = (new OptionParser('prompt approval-queue', [
+                new CommandOption('root', 'PATH', 'Learning root.'),
+                new CommandOption('memory', 'PATH', 'Repository memory file.'),
+            ]))->parse($tokens);
+            $root = $parsed->stringOption('root')
+                ?? throw new InvalidArgumentException('prompt approval-queue requires --root <learning-root>.');
             fwrite(STDOUT, (new ApprovalQueuePromptBuilder())->build(
-                $learningRoot,
-                $this->optionValue($tokens, 'memory'),
+                (new RecallRootResolver())->resolve($root)->root,
+                $parsed->stringOption('memory'),
             ));
 
             return 0;
         }
 
         if ($promptName === 'guidance-gaps') {
-            if ($tokens !== []) {
-                throw new InvalidArgumentException('prompt guidance-gaps accepts no arguments or options.');
-            }
-
+            (new OptionParser('prompt guidance-gaps', []))->parse($tokens);
             fwrite(STDOUT, (new GuidanceGapPromptBuilder())->build() . "\n");
 
             return 0;
         }
 
         if ($promptName === 'explore') {
-            if ($tokens !== []) {
-                throw new InvalidArgumentException('prompt explore accepts no arguments or options.');
-            }
-
+            (new OptionParser('prompt explore', []))->parse($tokens);
             fwrite(STDOUT, (new ExplorePromptBuilder())->build() . "\n");
 
             return 0;
         }
 
         if ($promptName === 'next-step') {
-            if ($tokens !== []) {
-                throw new InvalidArgumentException('prompt next-step accepts no arguments or options.');
-            }
-
+            (new OptionParser('prompt next-step', []))->parse($tokens);
             fwrite(STDOUT, (new NextStepPromptBuilder())->build() . "\n");
 
             return 0;
         }
 
         if ($promptName !== 'future-work') {
-            throw new InvalidArgumentException('Unknown prompt: ' . ($promptName !== '' ? $promptName : '<missing>'));
+            throw new InvalidArgumentException(
+                'Unknown prompt: ' . ($promptName !== '' ? $promptName : '<missing>')
+                . '. Expected approval-queue, explore, future-work, guidance-gaps or next-step.',
+            );
         }
 
-        $scope = $this->optionValue($tokens, 'scope') ?? FutureWorkScope::PROJECT->value;
+        $scope = (new OptionParser('prompt future-work', [
+            new CommandOption('scope', 'project|task', 'What the reflection covers (default: project).'),
+        ]))->parse($tokens)->stringOption('scope') ?? FutureWorkScope::PROJECT->value;
         fwrite(STDOUT, (new FutureWorkPromptBuilder())->buildFromString($scope) . "\n");
 
         return 0;
@@ -226,14 +223,11 @@ final class Cli
     /** @param list<string> $tokens */
     private function reviewCommand(array $tokens): int
     {
-        $rootOption = $this->rootOption($tokens);
-        $workspacePath = $rootOption !== null
-            ? (new RecallRootResolver())->resolve($rootOption)->root
-            : getcwd();
+        $workspacePath = getcwd();
         if ($workspacePath === false) {
             throw new RuntimeException('Unable to determine current working directory.');
         }
 
-        return (new ReviewCli($workspacePath))->run(array_merge(['agent-recall-compiler review'], $tokens));
+        return (new ReviewCli($workspacePath, rootNamesWorkspace: true))->run(array_merge(['agent-recall-compiler review'], $tokens));
     }
 }
