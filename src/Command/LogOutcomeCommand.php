@@ -55,8 +55,16 @@ final class LogOutcomeCommand
             throw new \InvalidArgumentException('log-outcome requires --commit option');
         }
 
-        $outcomeId = $this->outcomeLogger->log($root, $draft, $actor, $commit);
-        fwrite(\STDOUT, sprintf("Logged outcome successfully: %s\n", $outcomeId));
+        $logged = $this->outcomeLogger->record($root, $draft, $actor, $commit);
+        fwrite(\STDOUT, $logged->isEmpty()
+            ? sprintf("Nothing to log for %s: the draft names no guidance and no operating prompt.\n", $logged->id)
+            : sprintf(
+                "Logged outcome successfully: %s\n- evaluated guidance: %d, guidance outcomes: %d, operating-prompt outcomes: %d\n",
+                $logged->id,
+                $logged->evaluatedGuidance,
+                $logged->guidanceOutcomes,
+                $logged->operatingPromptOutcomes,
+            ));
 
         return 0;
     }

@@ -153,17 +153,23 @@ final readonly class OperatingPromptCatalog
     {
         $definition = $this->definitions[$id] ?? null;
         if ($definition === null) {
-            throw new InvalidArgumentException('unknown operating prompt id: ' . $id);
+            throw new InvalidArgumentException($this->unknownId($id));
         }
 
         return $definition['recipe'];
+    }
+
+    private function unknownId(string $id): string
+    {
+        return 'unknown operating prompt id: ' . $id . '. Known ids: '
+            . ($this->definitions === [] ? 'none' : implode(', ', array_keys($this->definitions))) . '.';
     }
 
     public function validate(OperatingPromptRequest $request): OperatingPromptValidationResult
     {
         $definition = $this->definitions[$request->id] ?? null;
         if ($definition === null) {
-            return OperatingPromptValidationResult::invalid(['unknown operating prompt id: ' . $request->id]);
+            return OperatingPromptValidationResult::invalid([$this->unknownId($request->id)]);
         }
 
         $recipe = $definition['recipe'];

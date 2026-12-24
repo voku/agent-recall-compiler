@@ -16,6 +16,19 @@ The format follows Keep a Changelog, and this project uses semantic versioning w
 - `help | head` no longer prints a PHP notice about a broken pipe.
 - The same repository gives the same `recall.bundle.json` hash in every directory. Artifacts named the task brief, the operating-prompt manifest, the agent-map index and `composer.json` by the absolute path they were passed with, so two checkouts of one commit had different hashes and the briefing contained a path of the machine. A source below the project root is now named relative to it; a source elsewhere keeps its path.
 - `map_digest` in the edit context and in the verification plan is the digest of the stored agent-map index again. Recall left out the local bindings and exits of the index before it computed the digest, so it matched no map.
+- `review blindspots <task>` finds the output that `compile --task <task>` wrote. The two commands had different default directories, so the audit reported `fail` with five missing artifacts for a task that was compiled. `.agent-recall/current` is still the default for a task without output in `.agent-loop/recall/<task-id>`.
+- `log-outcome` reports what it recorded, and says `Nothing to log` for a draft without guidance and operating prompts. It printed `Logged outcome successfully` for a draft that adds nothing to the history, and `compile` asked to complete and log such a draft.
+- `compile --task-brief PATH` refuses `--description`, `--file` and `--tag`, and a `--task` other than the task of the brief. It ignored them. `CompileRequest` already refused a brief together with an inline task.
+- `unknown operating prompt id` lists the known ids.
+- A compile that is refused, for example for `--target` without `--map-index`, no longer leaves an empty output directory.
+
+### Changed
+
+- The briefing names a path that is both a task file and a scope once, as `File/path and scope`, instead of in two lists.
+
+### Added
+
+- `OutcomeLogger::record()` returns a `LoggedOutcome` with the number of recorded events. `log()` still returns the id.
 
 ## [0.31.4] - 2026-12-23
 

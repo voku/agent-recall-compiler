@@ -19,8 +19,14 @@ final class OutcomeLogger
         $this->eventHistoryWriter = new EventHistoryWriter();
     }
 
-    /** Log a finalized outcome from draft file. */
+    /** Log a finalized outcome from draft file and return its id. */
     public function log(string $root, string $draftPath, string $actor, string $commit): string
+    {
+        return $this->record($root, $draftPath, $actor, $commit)->id;
+    }
+
+    /** Log a finalized outcome from draft file and return what was appended. */
+    public function record(string $root, string $draftPath, string $actor, string $commit): LoggedOutcome
     {
         if (!is_file($draftPath)) {
             throw new RuntimeException('outcome draft file not found: ' . $draftPath);
@@ -154,7 +160,7 @@ final class OutcomeLogger
             throw new RuntimeException('failed to write outcome record to outcomes.jsonl');
         }
 
-        return $outcomeId;
+        return new LoggedOutcome($outcomeId, 0, 1, 0);
     }
 
     private function assertSelectedFeedbackIsExplicit(mixed $selected, mixed $helpful, mixed $irrelevant, mixed $harmful): void
@@ -202,7 +208,7 @@ final class OutcomeLogger
     }
 
     /** @param array<string, mixed> $data */
-    private function logEventDraft(string $root, string $draftPath, array $data, string $actor, string $commit): string
+    private function logEventDraft(string $root, string $draftPath, array $data, string $actor, string $commit): LoggedOutcome
     {
         $taskId = $this->requiredString($data, 'task_id', $draftPath);
         $compilationId = $this->requiredString($data, 'compilation_id', $draftPath);
@@ -328,7 +334,7 @@ final class OutcomeLogger
 
         $this->eventHistoryWriter->append($root, $selectionEvents, $outcomeEvents, $operatingPromptEvents);
 
-        return $compilationId;
+        return new LoggedOutcome($compilationId, count($selectionEvents), count($outcomeEvents), count($operatingPromptEvents));
     }
 
     /** @return array<string, GuidanceType> */

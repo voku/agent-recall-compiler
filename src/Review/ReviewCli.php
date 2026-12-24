@@ -118,14 +118,14 @@ final class ReviewCli
     private function review(string $command, ParsedOptions $parsed): int
     {
         $taskId = $parsed->arguments[0] ?? '';
-        $outputDir = $parsed->stringOption('output-dir');
-        if ($outputDir === null || trim($outputDir) === '') {
-            $outputDir = '.agent-recall/current';
-        }
-
         if (!BlindSpotReviewer::isValidTaskId($taskId)) {
             fwrite(\STDERR, "[ERROR] Invalid or missing task id. Use an alphanumeric first character followed by letters, numbers, dots, underscores, or hyphens.\n");
             return 1;
+        }
+
+        $outputDir = $parsed->stringOption('output-dir');
+        if ($outputDir === null || trim($outputDir) === '') {
+            $outputDir = $this->defaultOutputDirectory($taskId);
         }
 
         try {
@@ -142,6 +142,14 @@ final class ReviewCli
             fwrite(\STDERR, '[ERROR] ' . $exception->getMessage() . "\n");
             return 1;
         }
+    }
+
+    /** Where `compile` writes by default, or the former shared directory for a task that was not compiled there. */
+    private function defaultOutputDirectory(string $taskId): string
+    {
+        $directory = '.agent-loop/recall/' . $taskId;
+
+        return is_file(rtrim($this->workspacePath, '/') . '/' . $directory . '/meta.json') ? $directory : '.agent-recall/current';
     }
 
     private function runBlindspots(
@@ -227,7 +235,7 @@ TXT . self::optionParser('blindspots')->describeOptions();
     {
         $options = [
             new CommandOption('root', 'PATH', 'Learning root, or a project that has one. Relative paths start from the learning root (default: <cwd>).'),
-            new CommandOption('output-dir', 'PATH', 'Recall output directory of the task (default: .agent-recall/current).'),
+            new CommandOption('output-dir', 'PATH', 'Recall output directory of the task (default: .agent-loop/recall/<task-id>, or .agent-recall/current if that has none).'),
             // A host such as agent-loop appends its configured language and tone; the first value wins.
             new CommandOption('language', 'TAG', 'Language of the review (default: en). The first value wins.', repeatable: true),
             new CommandOption('tone', 'measured|direct|unflinching', 'Tone of the review (default: measured). The first value wins.', repeatable: true),

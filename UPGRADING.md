@@ -4,9 +4,15 @@
 
 `compile`, `log-outcome`, `prompt` and `review` now exit 1 for an option or argument they do not know, and for a second value of an option that takes one. `review` still accepts `--language` and `--tone` more than once and uses the first. Before, they ignored it and reported success. A script that fails after the upgrade passed something that never had an effect: remove it, or correct the name that the message suggests.
 
+`compile --task-brief PATH` also refuses `--description`, `--file` and `--tag`, which it ignored, and a `--task` that names another task than the brief. Put the values into the brief.
+
 ## Artifacts name project sources relative to the project root
 
 `source_ref` and `source_path` in `facts.json` and `recall.bundle.json` hold a path relative to the project root for every source below it. Before, they repeated the absolute path that was passed to `compile`. Bundle hashes and map digests therefore change once for the same input. Code that opens such a path resolves it against the project root. With a learning root outside `.agent-loop/learning`, set `project_root` in its `config.json`; without it Recall does not know the project root and keeps absolute paths.
+
+## `review` reads the default directory of `compile`
+
+Without `--output-dir`, `review blindspots` and `review code` read `.agent-loop/recall/<task-id>` if the task has compiled output there, and `.agent-recall/current` otherwise. Before, they always read `.agent-recall/current`. If you compile to `.agent-recall/current` and an older output of the same task is still below `.agent-loop/recall/`, pass `--output-dir .agent-recall/current`.
 
 ## Packaged skills and prompt assets move to `resources/skills/`
 

@@ -92,6 +92,7 @@ final class CompileCommand
         $briefPath = $parsed->stringOption('task-brief');
         if ($briefPath !== null) {
             $task = (new JsonTaskBriefResolver())->resolveFile($briefPath);
+            $this->assertNoInlineTask($parsed, $task->id);
             $task = $this->withAdditionalTargets($task, $targets);
             $task = $this->withAdditionalOperatingPrompts($task, $inlineOperatingPrompts);
         } else {
@@ -122,10 +123,6 @@ final class CompileCommand
         }
 
         $outputDir = $parsed->stringOption('output-dir') ?? '.';
-        if (!is_dir($outputDir) && !mkdir($outputDir, 0777, true) && !is_dir($outputDir)) {
-            throw new RuntimeException(sprintf('Directory "%s" was not created', $outputDir));
-        }
-
         $compilationId = $parsed->stringOption('compilation-id') ?? $this->generateCompilationId($task->id);
 
         $feedbackPath = $parsed->stringOption('feedback');
@@ -197,6 +194,7 @@ final class CompileCommand
                 true,
                 $e->getMessage(),
             );
+            $this->createDirectory($outputDir);
             $earlierArtifacts = $this->unchangedArtifacts($outputDir);
             $this->writeFile($outputDir . '/meta.json', $blockedMeta);
             // A blocked compile has no briefing. One left by an earlier compile would be read as the current one.
@@ -308,6 +306,7 @@ final class CompileCommand
             );
         }
 
+        $this->createDirectory($outputDir);
         $this->writeFile($outputDir . '/system.md', $systemMd);
         $this->writeFile($outputDir . '/system.reviewer.md', $reviewerSystemMd);
         $this->writeFile($outputDir . '/meta.json', $metaJson);
@@ -344,11 +343,14 @@ final class CompileCommand
                 fwrite(\STDOUT, "- verification-plan.json (public questions, checklist, and gates)\n");
                 fwrite(\STDOUT, "- verification-key.json (verifier-owned expected answers)\n");
             }
-            fwrite(\STDOUT, "- recall-log.draft.json\n");
+            $nothingToLog = $result->evaluatedGuidance === [] && $task->operatingPrompts === [];
+            fwrite(\STDOUT, '- recall-log.draft.json' . ($nothingToLog ? ' (nothing to log: no guidance and no operating prompt applies)' : '') . "\n");
             if ($feedbackAssessment !== null) {
                 fwrite(\STDOUT, "- feedback-assessment.draft.json (untrusted peer feedback to verify)\n");
             }
-            fwrite(\STDOUT, $this->logOutcomeHandoff(rtrim($outputDir, '/') . '/recall-log.draft.json', $parsed->stringOption('root')));
+            if (!$nothingToLog) {
+                fwrite(\STDOUT, $this->logOutcomeHandoff(rtrim($outputDir, '/') . '/recall-log.draft.json', $parsed->stringOption('root')));
+            }
         }
 
         return 0;
@@ -370,6 +372,13 @@ final class CompileCommand
             . '  ' . $command . "\n"
             . "  <actor>: who did the work (agent or human name)\n"
             . "  <sha>: the commit the outcome describes, or working-tree\n";
+    }
+
+    private function createDirectory(string $directory): void
+    {
+        if (!is_dir($directory) && !mkdir($directory, 0777, true) && !is_dir($directory)) {
+            throw new RuntimeException(sprintf('Directory "%s" was not created', $directory));
+        }
     }
 
     private function shellArgument(string $value): string
@@ -438,6 +447,28 @@ final class CompileCommand
         $meta['verification_generator'] = $verification->plan->generator;
 
         return CanonicalJson::pretty($meta);
+    }
+
+    /** An inline task next to a brief would be ignored. `CompileRequest` refuses the two together as well. */
+    private function assertNoInlineTask(ParsedOptions $options, string $briefTaskId): void
+    {
+        foreach (['description', 'file', 'tag'] as $name) {
+            if ($options->stringOptions($name) !== []) {
+                throw new InvalidArgumentException(sprintf(
+                    'compile takes the task from --task-brief and does not use --%s. Put it into the brief.',
+                    $name,
+                ));
+            }
+        }
+
+        $taskId = $options->stringOption('task');
+        if ($taskId !== null && trim($taskId) !== $briefTaskId) {
+            throw new InvalidArgumentException(sprintf(
+                'compile got --task %s, but the task of --task-brief is %s.',
+                $taskId,
+                $briefTaskId,
+            ));
+        }
     }
 
     /** @param list<string> $targets */

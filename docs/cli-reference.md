@@ -12,7 +12,7 @@ Every option takes a value, as `--name VALUE` or `--name=VALUE`. A value that st
 vendor/bin/agent-recall-compiler compile --task "PROJECT-367" --description="--dry-run is ignored"
 ```
 
-Input that a command does not know is refused with exit code 1, and the message names it. This covers a misspelled option, an option of another command, an argument without its option, a draft given twice to `log-outcome`, and a second value for an option that takes one. Nothing is compiled or audited in that case. `review` is the exception for `--language` and `--tone`: a host may append its own defaults, so the first value wins.
+Input that a command does not know is refused with exit code 1, and the message names it. This covers a misspelled option, an option of another command, an argument without its option, a draft given twice to `log-outcome`, and a second value for an option that takes one. Nothing is compiled or audited in that case. `compile --task-brief` takes the task from the brief alone: it refuses `--description`, `--file` and `--tag`, and a `--task` that names another task; `--target` and `--operating-prompt` add to the brief. `review` is the exception for `--language` and `--tone`: a host may append its own defaults, so the first value wins.
 
 `vendor/bin/agent-recall-compiler help` lists every command and option. `compile --help`, `log-outcome --help`, `prompt --help` and `review --help` list those of one command.
 
@@ -244,6 +244,8 @@ The generated draft starts with an empty `guidance_outcomes` list. Add a row onl
 
 For `helpful`, `irrelevant`, or `harmful`, a non-empty justification comment is required. `helpful` and `harmful` also require `applied=true`, and `helpful` requires decision-time `attribution` (`seen_before_decision`, `also_prescribed_by`; see [guidance-events.md](guidance-events.md)). Selection only proves that guidance entered the selected set; it does not prove model access, application, or usefulness.
 
+The command reports how many events it recorded, or `Nothing to log` when the draft names no guidance and no operating prompt.
+
 The command appends immutable selection events to `history/recall-selections.jsonl` (one compilation record per compilation), finalized guidance outcomes to `history/outcomes.jsonl`, and selected operating-prompt outcomes to `history/operating-prompt-outcomes.jsonl`. These are durable evidence events, not automatic durable-guidance promotion or retirement decisions.
 
 See [Guidance event history](guidance-events.md) for event shape, withholding semantics, and retry behavior.
@@ -259,6 +261,8 @@ vendor/bin/agent-recall-compiler review blindspots PROJECT-367 \
 vendor/bin/agent-recall-compiler review code PROJECT-367 \
   --output-dir ".agent-recall/current"
 ```
+
+Without `--output-dir`, `review` reads `.agent-loop/recall/<task-id>`, where `compile` writes by default. For a task that has no compiled output there it reads `.agent-recall/current`.
 
 `review blindspots` writes the blind-spot Markdown/JSON/prompt artifact set under the Recall reviews directory. `review code` writes the code-review prompt artifact.
 

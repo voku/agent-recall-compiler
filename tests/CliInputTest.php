@@ -81,6 +81,11 @@ final class CliInputTest extends TestCase
             'Option --description requires a value. Write --description=VALUE if the value starts with "--".',
         ];
         yield 'compile: empty value' => [['compile', '--task=DEMO-1', '--description='], 'Option --description requires a value.'];
+        yield 'compile: target without a map' => [[...$compile, '--target', 'Greeter::greet'], 'compile targets require --map-index'];
+        yield 'compile: unknown operating prompt' => [
+            [...$compile, '--operating-prompt-source', 'bundled', '--operating-prompt', '{"id":"implementation","arguments":{}}'],
+            'unknown operating prompt id: implementation. Known ids: acceptance-criteria, adversarial-review, ',
+        ];
         yield 'log-outcome: misspelled option' => [
             ['log-outcome', '--draft', 'x.json', '--by', 'agent', '--comit', 'abc'],
             'Unknown option --comit for log-outcome. Did you mean --commit?',
@@ -117,6 +122,38 @@ final class CliInputTest extends TestCase
         ];
         yield 'review: option without a value' => [['review', 'code', 'DEMO-1', '--output-dir'], 'Option --output-dir requires a value.'];
         yield 'review: second task' => [['review', 'code', 'DEMO-1', 'DEMO-2'], 'review code does not take the argument "DEMO-2".'];
+    }
+
+    /** @param list<string> $arguments */
+    #[DataProvider('inlineOptionsNextToABrief')]
+    public function testInlineTaskOptionsNextToABriefAreRefused(array $arguments, string $message): void
+    {
+        file_put_contents($this->root . '/brief.json', '{"schema_version":"1.0","id":"DEMO-1","description":"Greet","files":["src/Greeter.php"]}');
+
+        [$exit, $stdout, $stderr] = $this->recall(['compile', '--task-brief', 'brief.json', ...$arguments]);
+
+        self::assertSame(1, $exit, $stdout);
+        self::assertSame('Error: ' . $message . "\n", $stderr);
+        self::assertDirectoryDoesNotExist($this->root . '/.agent-loop');
+    }
+
+    /** @return iterable<string, array{list<string>, string}> */
+    public static function inlineOptionsNextToABrief(): iterable
+    {
+        yield 'description' => [['--description', 'Wave'], 'compile takes the task from --task-brief and does not use --description. Put it into the brief.'];
+        yield 'file' => [['--file', 'src/Other.php'], 'compile takes the task from --task-brief and does not use --file. Put it into the brief.'];
+        yield 'tag' => [['--tag', 'ui'], 'compile takes the task from --task-brief and does not use --tag. Put it into the brief.'];
+        yield 'another task' => [['--task', 'DEMO-2'], 'compile got --task DEMO-2, but the task of --task-brief is DEMO-1.'];
+    }
+
+    public function testTaskThatNamesTheTaskOfTheBriefIsAccepted(): void
+    {
+        file_put_contents($this->root . '/brief.json', '{"schema_version":"1.0","id":"DEMO-1","description":"Greet","files":["src/Greeter.php"]}');
+
+        [$exit, , $stderr] = $this->recall(['compile', '--task', 'DEMO-1', '--task-brief', 'brief.json']);
+
+        self::assertSame(0, $exit, $stderr);
+        self::assertFileExists($this->root . '/.agent-loop/recall/DEMO-1/system.md');
     }
 
     /**
@@ -255,6 +292,61 @@ final class CliInputTest extends TestCase
         self::assertStringContainsString(
             '"rollback after timeout"',
             (string) file_get_contents($this->root . '/.agent-loop/recall/DEMO-1/reviews/DEMO-1.blindspots.prompt.md'),
+        );
+    }
+
+    public function testReviewReadsWhatCompileWroteByDefault(): void
+    {
+        [$exit, , $stderr] = $this->recall(['compile', '--task', 'DEMO-1', '--description', 'Greet', '--file', 'src/Greeter.php']);
+        self::assertSame(0, $exit, $stderr);
+
+        foreach (['blindspots', 'code'] as $command) {
+            [$exit, $stdout, $stderr] = $this->recall(['review', $command, 'DEMO-1']);
+
+            self::assertSame(0, $exit, $stdout . $stderr);
+            self::assertStringContainsString(' .agent-loop/recall/DEMO-1/reviews/DEMO-1.', $stdout);
+        }
+        self::assertDirectoryDoesNotExist($this->root . '/.agent-recall');
+    }
+
+    public function testReviewKeepsItsFormerDirectoryForATaskCompiledThere(): void
+    {
+        [$exit, , $stderr] = $this->recall([
+            'compile', '--task', 'DEMO-1', '--description', 'Greet', '--file', 'src/Greeter.php', '--output-dir', '.agent-recall/current',
+        ]);
+        self::assertSame(0, $exit, $stderr);
+
+        [$exit, $stdout, $stderr] = $this->recall(['review', 'blindspots', 'DEMO-1']);
+
+        self::assertSame(0, $exit, $stdout . $stderr);
+        self::assertFileExists($this->root . '/.agent-recall/current/reviews/DEMO-1.blindspots.md');
+        self::assertDirectoryDoesNotExist($this->root . '/.agent-loop/recall');
+    }
+
+    public function testLogOutcomeSaysWhatItRecorded(): void
+    {
+        $compile = ['compile', '--task', 'DEMO-1', '--description', 'Greet', '--file', 'src/Greeter.php'];
+        [$exit, $stdout, $stderr] = $this->recall([...$compile, '--output-dir', 'empty', '--compilation-id', 'compilation.empty']);
+        self::assertSame(0, $exit, $stderr);
+        self::assertStringEndsWith("- recall-log.draft.json (nothing to log: no guidance and no operating prompt applies)\n", $stdout);
+
+        [$exit, $stdout, $stderr] = $this->recall(['log-outcome', 'empty/recall-log.draft.json', '--by', 'agent', '--commit', 'working-tree']);
+
+        self::assertSame(0, $exit, $stderr);
+        self::assertSame("Nothing to log for compilation.empty: the draft names no guidance and no operating prompt.\n", $stdout);
+
+        [$exit, , $stderr] = $this->recall([
+            ...$compile, '--output-dir', 'recipe', '--compilation-id', 'compilation.recipe',
+            '--operating-prompt-source', 'bundled', '--operating-prompt', '{"id":"discovery-first","arguments":{}}',
+        ]);
+        self::assertSame(0, $exit, $stderr);
+
+        [$exit, $stdout, $stderr] = $this->recall(['log-outcome', 'recipe/recall-log.draft.json', '--by', 'agent', '--commit', 'working-tree']);
+
+        self::assertSame(0, $exit, $stderr);
+        self::assertSame(
+            "Logged outcome successfully: compilation.recipe\n- evaluated guidance: 0, guidance outcomes: 0, operating-prompt outcomes: 1\n",
+            $stdout,
         );
     }
 
