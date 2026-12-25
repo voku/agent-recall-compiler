@@ -6,6 +6,11 @@ The format follows Keep a Changelog, and this project uses semantic versioning w
 
 ## [Unreleased]
 
+### Fixed
+
+- A task without files gets the project-wide guidance and constraints. They were left out as `no_scope_overlap` unless they shared a tag with the task, so a briefing without files, such as a handoff, lacked the rules that apply everywhere. Rules for a path still stay out, unless they share a tag with the task. A rejected or retired proposal for a path does not block a project-wide rule with the same target there, unless one of the two shares a tag with the task.
+- Several applied guidance items with one target are refused when any of them is a file target whose proof names another file. Only the first item was checked, so the order of the items decided.
+
 ## [0.31.5] - 2026-12-25
 
 ### Fixed

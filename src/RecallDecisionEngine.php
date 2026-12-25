@@ -64,14 +64,16 @@ final class RecallDecisionEngine
                 continue;
             }
             $matchingFiles = $this->matchingTaskFiles($g->scope, $task->files);
+            // A global rule applies to a task without files too; it has no matching files to name then.
+            $scopeMatched = $matchingFiles !== [] || $this->isGlobalScope($g->scope);
             $tagMatched = $this->hasTagOverlap($g->tags, $task->tags);
-            $matches = $matchingFiles !== [] || $tagMatched;
+            $matches = $scopeMatched || $tagMatched;
             $evaluatedGuidance[] = new EvaluatedGuidance(
                 $g->id,
                 $this->guidanceType($g->targetType, $g->id),
                 $matches,
                 $matches,
-                $matches ? $this->selectionReason($g->scope, $matchingFiles !== []) : null,
+                $matches ? $this->selectionReason($g->scope, $scopeMatched) : null,
                 $matches ? null : ExclusionReason::NO_SCOPE_OVERLAP,
                 $matchingFiles,
             );
@@ -100,7 +102,7 @@ final class RecallDecisionEngine
         foreach ($constraints as $constraint) {
             $matchingFiles = $this->matchingTaskFiles($constraint->scope, $task->files);
             $constraintTagMatched = $this->hasTagOverlap($constraint->tags, $task->tags);
-            if ($matchingFiles === [] && !$constraintTagMatched) {
+            if ($matchingFiles === [] && !$this->isGlobalScope($constraint->scope) && !$constraintTagMatched) {
                 $evaluatedGuidance[] = new EvaluatedGuidance(
                     $constraint->id,
                     GuidanceType::CONSTRAINT,
@@ -298,7 +300,6 @@ final class RecallDecisionEngine
             $sameAppliedSnapshot = $first->status === 'applied'
                 && $sourceRef !== null
                 && trim($sourceRef) !== ''
-                && ($first->targetType !== 'file' || $sourceRef === $target)
                 && $first->appliedTargetContentHash !== null
                 && preg_match('/^[a-f0-9]{64}$/', $first->appliedTargetContentHash) === 1;
             $targetContent = $readTaskFile === null || $sourceRef === null ? null : $readTaskFile($sourceRef);
@@ -307,6 +308,7 @@ final class RecallDecisionEngine
             foreach ($items as $item) {
                 $sameAppliedSnapshot = $sameAppliedSnapshot
                     && $item->status === 'applied'
+                    && ($item->targetType !== 'file' || $sourceRef === $target)
                     && $item->appliedTargetSourceRef === $sourceRef
                     && $item->appliedTargetContentHash === $first->appliedTargetContentHash
                     && $item->new !== null && $item->new !== ''
@@ -341,6 +343,9 @@ final class RecallDecisionEngine
             }
             if ($g->target !== null && trim($g->target) !== '') {
                 foreach ($selectedRejections as $rj) {
+                    if ($this->isSelectedOnlyForLackOfFiles($g, $rj->scope, $rj->tags, $task)) {
+                        continue;
+                    }
                     if ($this->isDocumentTarget($g) && !$this->hasTagOverlap($g->tags, $task->tags) && !$this->hasTagOverlap($rj->tags, $task->tags) && $this->matchDifferentTaskFiles($g->scope, $rj->scope, $task->files)) {
                         continue;
                     }
@@ -376,6 +381,9 @@ final class RecallDecisionEngine
             }
             if ($g->target !== null && trim($g->target) !== '') {
                 foreach ($selectedRetirements as $ret) {
+                    if ($this->isSelectedOnlyForLackOfFiles($g, $ret->scope, $ret->tags, $task)) {
+                        continue;
+                    }
                     if (
                         $this->isDocumentTarget($g)
                         && $g->patternKey !== null
@@ -573,6 +581,22 @@ final class RecallDecisionEngine
     }
 
     /**
+     * Without task files every rejection and retirement counts as a match, so that none is missed. That does not show
+     * that one of another path is about this task, so it does not contradict a rule that only its global scope
+     * selected. A tag that the task shares with either of the two does show it, and then the conflict stays.
+     *
+     * @param list<string> $historyScope
+     * @param list<string> $historyTags
+     */
+    private function isSelectedOnlyForLackOfFiles(RecallGuidance $guidance, array $historyScope, array $historyTags, TaskBrief $task): bool
+    {
+        return $task->files === []
+            && !$this->isGlobalScope($historyScope)
+            && !$this->hasTagOverlap($historyTags, $task->tags)
+            && !$this->hasTagOverlap($guidance->tags, $task->tags);
+    }
+
+    /**
      * @param list<string> $firstScopes
      * @param list<string> $secondScopes
      * @param list<string> $taskFiles
@@ -595,7 +619,7 @@ final class RecallDecisionEngine
         if (!$this->matchesAnyScope($guidanceScopes, $taskFiles)) {
             return [];
         }
-        if ($this->isGlobalScope($guidanceScopes) || $guidanceScopes === [] || $taskFiles === []) {
+        if ($this->isGlobalScope($guidanceScopes) || $taskFiles === []) {
             return $taskFiles;
         }
 
@@ -635,7 +659,7 @@ final class RecallDecisionEngine
      */
     private function selectionReason(array $scope, bool $pathMatched): SelectionReason
     {
-        if ($this->isGlobalScope($scope) || $scope === []) {
+        if ($this->isGlobalScope($scope)) {
             return SelectionReason::GLOBAL;
         }
 
@@ -652,10 +676,16 @@ final class RecallDecisionEngine
     }
 
     /**
+     * No scope at all is global too.
+     *
      * @param list<string> $scope
      */
     private function isGlobalScope(array $scope): bool
     {
+        if ($scope === []) {
+            return true;
+        }
+
         foreach ($scope as $scopePrefix) {
             $normalized = trim($scopePrefix);
             if ($normalized === '/' || $normalized === '*' || $normalized === '') {
@@ -710,7 +740,8 @@ final class RecallDecisionEngine
                 return true;
             }
 
-            // If task files list is empty, we default to selecting matches to avoid missing important info
+            // Without task files every rejection and retirement counts as a match, so that none is missed. Guidance and
+            // constraints need more than that: a global scope or a tag, see decide().
             if ($taskFiles === []) {
                 return true;
             }

@@ -44,6 +44,8 @@ vendor/bin/agent-recall-compiler compile \
 
 The compiler prepares replayable task evidence, the human/model-readable briefing, validation obligations, and outcome drafts. It does not execute implementation work, the L2 construction pass, or validation commands.
 
+Guidance and constraints apply to a task when their `scope` overlaps one of its files, when they share a tag with it, or when their scope is project-wide (`["*"]` or `["/"]`). A task without files, for example a handoff, gets the project-wide rules and those that share a tag. Other rules for a path stay out, also when the brief lists that path under `scopes`: only `files`, and the files that an `agent-map` index finds for a `--target`, are compared. Rejected proposals are all shown to such a task. One for a path does not block a project-wide rule with the same target, unless one of the two shares a tag with the task.
+
 ### Exact method target
 
 Use `--target` with an `agent-map` index when the task has an exact `Class::method` edit target:
@@ -186,7 +188,7 @@ Selected active constraints contribute authoritative validation obligations. Inv
 
 Each entry is a literal, case-sensitive substring (not a regular expression). When the list is present and the scope or a tag matched, the constraint is selected only if the task description, an acceptance criterion, or a touched file contains one of the entries. The selection reason is then `subject_match` and the evaluated files are the ones that contain it. If every touched file could be read and none contains an entry, the constraint is left out with the exclusion reason `no_subject_match`.
 
-Missing information never hides a constraint. It stays selected, with the reason `constraint_scope`, when no project root is configured, when the task has no files, or when any touched file cannot be read: a file the task has not created yet, a path outside the project root (including symlinks that leave it), a file over 2 MiB, or a directory with more than 400 files or 8 MiB. A constraint without `subject_patterns` behaves exactly as before. Each entry must be a non-empty string; anything else fails the compilation with a message naming the manifest.
+Missing information about the subject never hides a constraint whose scope or tag matched. It stays selected, with the reason `constraint_scope`, when no project root is configured, when the task has no files, or when any touched file cannot be read: a file the task has not created yet, a path outside the project root (including symlinks that leave it), a file over 2 MiB, or a directory with more than 400 files or 8 MiB. A constraint without `subject_patterns` behaves exactly as before. Each entry must be a non-empty string; anything else fails the compilation with a message naming the manifest.
 
 ## Project-document manifest
 
