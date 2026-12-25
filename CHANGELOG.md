@@ -6,6 +6,8 @@ The format follows Keep a Changelog, and this project uses semantic versioning w
 
 ## [Unreleased]
 
+## [0.31.6] - 2026-12-25
+
 ### Added
 
 - A briefing offers up to three validated Findings that are about the paths of the task, in the section "Validated Findings on These Paths" of the builder and the reviewer briefing. Until now a Finding reached a task only after somebody had made a LearningNote or a Proposal from it, which never happens for most. The path decides whether a Finding is offered; the number of words it shares with the goal and the file names only decides the order. Each entry says from which task it is and when it was confirmed. A builder reads that the current source is right where they differ, a reviewer that a difference proves neither side. The new `learning_finding` facts have less authority than LearningNotes and repository memory, and LearningNotes are selected as before. When only this read fails, the section says so and the compile goes on; records that already stopped a compile still do. This needs `voku/agent-learning` 0.27.3 or newer; with an older one, or without it, a briefing has no such section.
