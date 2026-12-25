@@ -10,6 +10,7 @@ The format follows Keep a Changelog, and this project uses semantic versioning w
 
 - A task without files gets the project-wide guidance and constraints. They were left out as `no_scope_overlap` unless they shared a tag with the task, so a briefing without files, such as a handoff, lacked the rules that apply everywhere. Rules for a path still stay out, unless they share a tag with the task. A rejected or retired proposal for a path does not block a project-wide rule with the same target there, unless one of the two shares a tag with the task.
 - Several applied guidance items with one target are refused when any of them is a file target whose proof names another file. Only the first item was checked, so the order of the items decided.
+- A task that names a directory gets the LearningNotes on paths inside it. A task planned for `src/Workflow` got a note scoped to `src/` or `src/Workflow`, but not one scoped to `src/Workflow/Gate.php`; rules scoped to a path already matched both ways. For one named directory, a note on the directory itself comes first, then notes inside it, then wider ones, so notes inside it can take the place of a wider note, or of one that only shares a tag, among the five that are printed. A note inside the directory whose evidence file is missing now blocks the compile, as it already did for a task that names the file. This needs a `voku/agent-learning` version newer than 0.27.2; that one returns a note inside the directory only when it also shares a tag with the task.
 
 ## [0.31.5] - 2026-12-25
 

@@ -4,6 +4,7 @@ declare(strict_types=1);
 
 namespace voku\AgentRecallCompiler\Tests;
 
+use PHPUnit\Framework\Attributes\DataProvider;
 use PHPUnit\Framework\TestCase;
 use voku\AgentRecallCompiler\Provider\LearningNotePrecedentProjection;
 use voku\AgentRecallCompiler\Provider\LearningNoteProjectionSource;
@@ -61,6 +62,65 @@ final class LearningNoteRecallProviderTest extends TestCase
         }
         self::assertSame(['learning-note.dot'], array_keys($byId), 'a note scoped "github" must not match ".github/..."');
         self::assertSame(['.github/workflows/ci.yml'], $byId['learning-note.dot']['matching_task_files']);
+    }
+
+    #[DataProvider('directoryScopes')]
+    public function testADirectoryInTheTaskScopeFindsNotesOnPathsInsideIt(string $directory): void
+    {
+        // The IDs run against the expected order, so the tie-break by ID cannot produce it.
+        $provider = $this->provider([
+            $this->note('learning-note.a-global', [], []),
+            $this->note('learning-note.b-parent', ['src/'], []),
+            $this->note('learning-note.c-sibling', ['src/WorkflowTools/Gate.php'], []),
+            $this->note('learning-note.d-nested', ['src/Workflow/Review/Stage/LongName.php'], []),
+            $this->note('learning-note.e-file', ['docs/guide.md', 'src/Workflow/Gate.php'], ['review']),
+            $this->note('learning-note.f-exact', ['src/Workflow'], []),
+        ]);
+        $result = $provider->collect(
+            new TaskBrief('TASK-148', 'Workflow change', [$directory], tags: ['review']),
+            new RecallRootConfig('/tmp/learning', 'constraints/active'),
+        );
+
+        $byId = [];
+        foreach ($result->facts as $fact) {
+            if ($fact->type === 'learning_precedent') {
+                $byId[$fact->payload['note_id']] = $fact->payload;
+            }
+        }
+        self::assertSame(
+            [
+                'learning-note.f-exact' => 10012,
+                'learning-note.e-file' => 12,
+                'learning-note.d-nested' => 12,
+                'learning-note.b-parent' => 3,
+                'learning-note.a-global' => 1,
+            ],
+            array_map(static fn (array $payload): int => $payload['scope_specificity'], $byId),
+        );
+        self::assertSame(['src/Workflow/Gate.php'], $byId['learning-note.e-file']['matching_note_scope']);
+        self::assertSame([$directory], $byId['learning-note.e-file']['matching_task_files']);
+        self::assertSame(['scope_match'], $byId['learning-note.d-nested']['match_reasons']);
+    }
+
+    public function testADirectoryNameThatOnlyStartsTheSameDoesNotMatch(): void
+    {
+        $provider = $this->provider([$this->note('learning-note.dir', ['src/Workflow'], [])]);
+        $result = $provider->collect(
+            new TaskBrief('TASK-149', 'Tools change', ['src/WorkflowTools/Gate.php', 'src/Work']),
+            new RecallRootConfig('/tmp/learning', 'constraints/active'),
+        );
+
+        self::assertSame([], array_values(array_filter(
+            $result->facts,
+            static fn ($fact): bool => $fact->type === 'learning_precedent',
+        )));
+    }
+
+    /** @return iterable<string, array{string}> */
+    public static function directoryScopes(): iterable
+    {
+        yield 'without a trailing slash' => ['src/Workflow'];
+        yield 'with a trailing slash' => ['src/Workflow/'];
     }
 
     public function testMatchingNoteScopeNamesTheDeclaredEntriesThatSelectedTheNote(): void

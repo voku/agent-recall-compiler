@@ -12,7 +12,7 @@ For compatibility proof, Recall's development graph pins the exact released Lear
 
 A current LearningNote is eligible only through mechanically available owner metadata:
 
-- exact task-file or scoped path-prefix match;
+- the note and the task name the same path, or one names a directory below the project root that contains the other's path;
 - project-wide scope;
 - exact canonical tag intersection.
 

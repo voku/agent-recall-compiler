@@ -189,15 +189,24 @@ final readonly class LearningNoteRecallProvider implements ConditionalRecallProv
         } else {
             foreach ($task->files as $taskFile) {
                 $file = $this->normalizePath($taskFile);
+                $taskPath = rtrim($file, '/');
+                if ($taskPath === '') {
+                    continue;
+                }
                 foreach ($normalizedScope as $index => $candidate) {
-                    $prefix = rtrim($candidate, '/');
-                    if ($prefix === '') {
+                    $notePath = rtrim($candidate, '/');
+                    if ($notePath === '') {
                         continue;
                     }
-                    if ($file === $prefix || str_starts_with($file, $prefix . '/')) {
+                    // Either side may name a directory: a task planned for "src/Workflow" also touches a note on
+                    // "src/Workflow/Gate.php".
+                    if (str_starts_with($taskPath . '/', $notePath . '/') || str_starts_with($notePath . '/', $taskPath . '/')) {
                         $matchingFiles[] = $file;
                         $matchedEntries[$index] = true;
-                        $specificity = max($specificity, strlen($prefix) + ($file === $prefix ? 10000 : 0));
+                        // The length of the path both sides share: every note inside a named directory counts the same,
+                        // however long its own path is. Only a note on the named path itself gets the extra weight.
+                        $shared = min(strlen($taskPath), strlen($notePath));
+                        $specificity = max($specificity, $shared + ($taskPath === $notePath ? 10000 : 0));
                     }
                 }
             }
