@@ -42,7 +42,7 @@ Context Explain has no item for the memory fact: which sections were kept or omi
 
 | Need | Expressible today | Where |
 |---|---|---|
-| Global policy, independent of relevance | yes, for registered documents (empty scope, `*` or `/`), but subject to `max_chars` truncation | document manifest |
+| Global policy, independent of relevance | yes, for registered documents (empty scope, `*` or `/`), but subject to `max_chars` truncation, and through Learning-owned constraints with scope `*` or `/` | document manifest, `RecallDecisionEngine` |
 | Scoped mandatory policy | yes, through Learning-owned constraints (scope, tags, `subjectPatterns`); an excluded constraint is recorded with `no_scope_overlap` | `RecallDecisionEngine` |
 | Scoped mandatory policy in a document | only as applicability (path or tags); nothing marks a document as mandatory rather than advisory | document manifest |
 | A mandatory `MEMORY.md` section | **no**: only the heading-keyword heuristic above | `MemoryRecallProvider` |

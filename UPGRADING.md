@@ -1,5 +1,19 @@
 # Upgrading
 
+## A directory finds the notes inside it, and a briefing shows validated Findings
+
+Both need `voku/agent-learning` 0.27.3 or newer. With an older version, a directory finds only the notes inside it that share a tag with the task or come from the same task, and there are no Findings. Without it, nothing here applies.
+
+A task that names a directory now gets the LearningNotes on paths inside it. If the evidence file of such a note is missing, `compile` stops, as it already did for a task that names the file. `agent-learning-note status` lists these notes as `source_missing`, and `agent-learning-note review <note-id>` names the file. If the file only moved and is unchanged, `reanchor` the note to its new path. Otherwise publish new evidence for the note and then remove the old path with `drop-evidence`. Retire the note only when its lesson no longer applies.
+
+A briefing can have the section `Validated Findings on These Paths`, and `facts.json` the kinds `learning_finding` and `learning_finding_status`. The provider snapshot also names `agent-learning-findings`, so the bundle hash of a project with a learning root changes once.
+
+## A task without files gets the project-wide rules
+
+This holds with every version of `voku/agent-learning` and without it. The bundle hash of such a task changes when the project has project-wide guidance or constraints, and its validation plan can require commands.
+
+`compile` now also stops for the problems that already stop a task with files: two project-wide rules with one target, a rejected or retired project-wide proposal with the target of an applied one, a superseded project-wide constraint, or a rule whose validation script is missing. Correct the record that the message names.
+
 ## The CLI refuses unknown options and arguments
 
 `compile`, `log-outcome`, `prompt` and `review` now exit 1 for an option or argument they do not know, and for a second value of an option that takes one. `review` still accepts `--language` and `--tone` more than once and uses the first. Before, they ignored it and reported success. A script that fails after the upgrade passed something that never had an effect: remove it, or correct the name that the message suggests.
