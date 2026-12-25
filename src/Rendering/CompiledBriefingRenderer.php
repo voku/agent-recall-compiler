@@ -24,6 +24,7 @@ final readonly class CompiledBriefingRenderer
         private LearningPrecedentRenderer $precedentRenderer = new LearningPrecedentRenderer(),
         private ContextExplainRenderer $contextExplainRenderer = new ContextExplainRenderer(),
         private OperatingPromptRenderer $operatingPromptRenderer = new OperatingPromptRenderer(),
+        private LearningFindingRenderer $findingRenderer = new LearningFindingRenderer(),
     ) {
     }
 
@@ -56,6 +57,7 @@ final readonly class CompiledBriefingRenderer
         return $this->append(
             $this->promptBuilder->buildSystemMd($task, $memory, $result, $feedback, $facts, $bundleDigest),
             $this->precedentRenderer->render($facts, $result),
+            $this->findingRenderer->render($facts),
             $this->contextExplainRenderer->render($contextExplain),
             $this->operatingPromptRenderer->render($facts),
         );
@@ -90,6 +92,7 @@ final readonly class CompiledBriefingRenderer
         return $this->append(
             $this->promptBuilder->buildReviewerSystemMd($task, $memory, $result, $feedback, $facts, $bundleDigest),
             $this->precedentRenderer->renderCompact($facts, $result),
+            $this->findingRenderer->renderForReviewer($facts),
             $this->contextExplainRenderer->renderForReviewer($contextExplain),
             $this->operatingPromptRenderer->renderForReviewer($facts),
         );

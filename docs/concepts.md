@@ -198,6 +198,8 @@ That fact is deliberately low-authority precedent, not an instruction: `learning
 
 The compiled `learning_precedent` is derived and regenerable. Its provenance remains bound to the exact Learning projection used by that compilation; the `LearningNote` itself remains Learning-owned durable truth. When active guidance carries the same explicit `pattern_key`, Recall preserves lineage but suppresses duplicate precedent prose rather than inventing semantic equivalence from similar wording.
 
+Open validated Findings on the same paths follow as `learning_finding` facts, with less authority than a LearningNote or repository memory. The briefing shows up to three of them.
+
 See [LearningNote precedents](learning-note-precedents.md).
 
 ### Review artifacts are evidence, not approval

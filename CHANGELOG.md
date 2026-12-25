@@ -6,6 +6,10 @@ The format follows Keep a Changelog, and this project uses semantic versioning w
 
 ## [Unreleased]
 
+### Added
+
+- A briefing offers up to three validated Findings that are about the paths of the task, in the section "Validated Findings on These Paths" of the builder and the reviewer briefing. Until now a Finding reached a task only after somebody had made a LearningNote or a Proposal from it, which never happens for most. The path decides whether a Finding is offered; the number of words it shares with the goal and the file names only decides the order. Each entry says from which task it is and when it was confirmed. A builder reads that the current source is right where they differ, a reviewer that a difference proves neither side. The new `learning_finding` facts have less authority than LearningNotes and repository memory, and LearningNotes are selected as before. When only this read fails, the section says so and the compile goes on; records that already stopped a compile still do. This needs a `voku/agent-learning` version with `LearningCatalog::openValidatedFindings()`; without it nothing changes.
+
 ### Fixed
 
 - A task without files gets the project-wide guidance and constraints. They were left out as `no_scope_overlap` unless they shared a tag with the task, so a briefing without files, such as a handoff, lacked the rules that apply everywhere. Rules for a path still stay out, unless they share a tag with the task. A rejected or retired proposal for a path does not block a project-wide rule with the same target there, unless one of the two shares a tag with the task.

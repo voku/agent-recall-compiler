@@ -30,6 +30,7 @@ final readonly class ContextExplainRenderer
      * the section that states it and what one entry is called there.
      */
     private const array STATED_ELSEWHERE = [
+        'learning_finding' => ['Validated Findings on These Paths', 'offered Finding'],
         'learning_precedent' => ['Relevant Learning Precedents', 'selected Learning precedent'],
         'navigation_status' => ['Indexed Navigation Availability', 'navigation status'],
     ];
@@ -99,6 +100,11 @@ final readonly class ContextExplainRenderer
      */
     private function renderItems(array $items, bool $countSelectedProvenance): string
     {
+        // Their own section already says how many Findings the budget left out, or why there are none.
+        $items = array_values(array_filter(
+            $items,
+            static fn (array $item): bool => $item['selected'] || !in_array($item['kind'], ['learning_finding', 'learning_finding_status'], true),
+        ));
         if ($items === []) {
             return '';
         }

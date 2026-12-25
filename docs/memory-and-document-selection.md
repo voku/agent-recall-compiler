@@ -46,7 +46,7 @@ Context Explain has no item for the memory fact: which sections were kept or omi
 | Scoped mandatory policy | yes, through Learning-owned constraints (scope, tags, `subjectPatterns`); an excluded constraint is recorded with `no_scope_overlap` | `RecallDecisionEngine` |
 | Scoped mandatory policy in a document | only as applicability (path or tags); nothing marks a document as mandatory rather than advisory | document manifest |
 | A mandatory `MEMORY.md` section | **no**: only the heading-keyword heuristic above | `MemoryRecallProvider` |
-| Advisory candidates | LearningNote precedents ("historical precedent, not instruction") and non-required memory sections | `LearningNoteRecallProvider`, `MemoryRecallProvider` |
+| Advisory candidates | LearningNote precedents ("historical precedent, not instruction"), open validated Findings on the same paths, and non-required memory sections | `LearningNoteRecallProvider`, `LearningFindingRecallProvider`, `MemoryRecallProvider` |
 
 ## Known gaps, left for a deliberate decision
 

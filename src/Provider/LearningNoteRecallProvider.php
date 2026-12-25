@@ -173,7 +173,7 @@ final readonly class LearningNoteRecallProvider implements ConditionalRecallProv
      */
     private function match(LearningNotePrecedentProjection $note, TaskBrief $task): ?array
     {
-        $normalizedScope = array_map($this->normalizePath(...), $note->scope);
+        $normalizedScope = array_map(LearningScopeMatch::normalizePath(...), $note->scope);
         $scope = array_values(array_unique($normalizedScope));
         $global = $scope === [] || in_array('*', $scope, true) || in_array('/', $scope, true);
         $matchingFiles = [];
@@ -188,25 +188,13 @@ final readonly class LearningNoteRecallProvider implements ConditionalRecallProv
             }
         } else {
             foreach ($task->files as $taskFile) {
-                $file = $this->normalizePath($taskFile);
-                $taskPath = rtrim($file, '/');
-                if ($taskPath === '') {
-                    continue;
-                }
+                $file = LearningScopeMatch::normalizePath($taskFile);
                 foreach ($normalizedScope as $index => $candidate) {
-                    $notePath = rtrim($candidate, '/');
-                    if ($notePath === '') {
-                        continue;
-                    }
-                    // Either side may name a directory: a task planned for "src/Workflow" also touches a note on
-                    // "src/Workflow/Gate.php".
-                    if (str_starts_with($taskPath . '/', $notePath . '/') || str_starts_with($notePath . '/', $taskPath . '/')) {
+                    $shared = LearningScopeMatch::specificity($file, $candidate);
+                    if ($shared !== null) {
                         $matchingFiles[] = $file;
                         $matchedEntries[$index] = true;
-                        // The length of the path both sides share: every note inside a named directory counts the same,
-                        // however long its own path is. Only a note on the named path itself gets the extra weight.
-                        $shared = min(strlen($taskPath), strlen($notePath));
-                        $specificity = max($specificity, $shared + ($taskPath === $notePath ? 10000 : 0));
+                        $specificity = max($specificity, $shared);
                     }
                 }
             }
@@ -309,20 +297,6 @@ final readonly class LearningNoteRecallProvider implements ConditionalRecallProv
         }
 
         return rtrim(mb_strcut($value, 0, $limit, 'UTF-8')) . ' [truncated by LearningNote precedent provider]';
-    }
-
-    private function normalizePath(string $path): string
-    {
-        $path = str_replace('\\', '/', trim($path));
-        if ($path === '/' || $path === '*') {
-            return $path;
-        }
-
-        $path = preg_replace('~/+~', '/', $path) ?? $path;
-        // Drop "./" segments and the leading slash, never the dot of a dot-named path such as ".github".
-        $path = preg_replace('~^(?:\./|/)+~', '', $path) ?? $path;
-
-        return $path === '.' ? '' : $path;
     }
 
     /**
