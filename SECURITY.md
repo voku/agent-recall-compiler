@@ -23,8 +23,8 @@ report includes vulnerability or exploit details.
 ## What it does not do
 
 - **It does not prevent prompt injection.** A model may still follow an instruction it
-  reads inside a code block. The task text, `MEMORY.md`, LearningNotes, reasons and
-  operating prompts are rendered as plain Markdown, without a fence. Select only
+  reads inside a code block. The task text, `MEMORY.md`, LearningNotes, validated
+  Findings, reasons and operating prompts are rendered as plain Markdown, without a fence. Select only
   sources you trust, and do not treat a compiled briefing as checked content.
 - **`compile` does not scan for secrets.** A secret in a selected source ends up in
   `system.md`, `facts.json` or `recall.bundle.json`. Only the events that `log-outcome`

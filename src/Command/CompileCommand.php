@@ -13,6 +13,7 @@ use voku\AgentRecallCompiler\BundledOperatingPromptManifest;
 use voku\AgentRecallCompiler\CanonicalJson;
 use voku\AgentRecallCompiler\Compilation\RecallCompilationService;
 use voku\AgentRecallCompiler\Context\ContextExplainProjector;
+use voku\AgentRecallCompiler\Context\LearningFindingExplainProjector;
 use voku\AgentRecallCompiler\Context\LearningPrecedentExplainProjector;
 use voku\AgentRecallCompiler\FeedbackAssessmentRenderer;
 use voku\AgentRecallCompiler\FeedbackParser;
@@ -23,6 +24,7 @@ use voku\AgentRecallCompiler\OperatingPromptRequest;
 use voku\AgentRecallCompiler\Output\CompiledRecallOutputPaths;
 use voku\AgentRecallCompiler\Provider\KanbanContextRecallProvider;
 use voku\AgentRecallCompiler\Provider\ItpSourceHintsRecallProvider;
+use voku\AgentRecallCompiler\Provider\LearningFindingRecallProvider;
 use voku\AgentRecallCompiler\Provider\LearningNoteRecallProvider;
 use voku\AgentRecallCompiler\Provider\LearningRecallProvider;
 use voku\AgentRecallCompiler\Provider\MapRecallProvider;
@@ -156,6 +158,7 @@ final class CompileCommand
                 new MemoryRecallProvider($repository),
                 new LearningRecallProvider($repository),
                 new LearningNoteRecallProvider(),
+                new LearningFindingRecallProvider(),
             ];
             if ($rootConfig->projectRoot !== null && $this->hasProjectCapabilityEvidence($rootConfig->projectRoot)) {
                 $providers[] = new ProjectCapabilityRecallProvider($rootConfig->projectRoot);
@@ -227,6 +230,7 @@ final class CompileCommand
         array_push(
             $contextExplain,
             ...(new LearningPrecedentExplainProjector())->project($compilation->facts, $result),
+            ...(new LearningFindingExplainProjector())->project($compilation->facts),
         );
         usort($contextExplain, static fn (array $left, array $right): int => $left['id'] <=> $right['id']);
         $facts = [

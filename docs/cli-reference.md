@@ -44,6 +44,8 @@ vendor/bin/agent-recall-compiler compile \
 
 The compiler prepares replayable task evidence, the human/model-readable briefing, validation obligations, and outcome drafts. It does not execute implementation work, the L2 construction pass, or validation commands.
 
+Guidance and constraints apply to a task when their `scope` overlaps one of its files, when they share a tag with it, or when their scope is project-wide (`["*"]` or `["/"]`). A task without files, for example a handoff, gets the project-wide rules and those that share a tag. Other rules for a path stay out, also when the brief lists that path under `scopes`: only `files`, and the files that an `agent-map` index finds for a `--target`, are compared. Rejected proposals are all shown to such a task. One for a path does not block a project-wide rule with the same target, unless one of the two shares a tag with the task.
+
 ### Exact method target
 
 Use `--target` with an `agent-map` index when the task has an exact `Class::method` edit target:
@@ -137,7 +139,7 @@ A **successful** compile writes these core files:
 
 Every successful compile writes two briefings from the same compile result; no second selection runs. `system.md` is the builder briefing and stays complete. `system.reviewer.md` is for a reader that judges a finished change against the Contract (voku/agent-loop#1868):
 
-- **Kept unchanged**: the title and Recall bundle SHA-256 line that identify the compilation, task description, declared scope, acceptance criteria, behavior anchors, evidence discipline, non-goals, repository memory, scoped project documents, selected active guidance, selected hard constraints, rejected-proposal and outcome warnings, indexed navigation availability, and every Context Explain entry that reports a conflict or an exclusion for cause. No section other than those listed under *Shortened* is changed.
+- **Kept unchanged**: the title and Recall bundle SHA-256 line that identify the compilation, task description, declared scope, acceptance criteria, behavior anchors, evidence discipline, non-goals, repository memory, scoped project documents, selected active guidance, selected hard constraints, rejected-proposal and outcome warnings, indexed navigation availability, validated Findings on the same paths (with their own sentence on what a difference to the source means), and every Context Explain entry that reports a conflict or an exclusion for cause. No section other than those listed under *Shortened* is changed.
 - **Shortened**: navigation facts, repository edit context and search candidates are replaced by one line that points to `system.md` and `facts.json`; every precedent `system.md` renders appears as one entry (title, LearningNote id, why relevant, prior case guidance) in the same order; Context Explain entries that are plain provenance of selected sources are counted (see [Context Explain](context-explain.md#outputs-and-authority-boundary)); selected operating prompts keep their text and floors under `Operating Prompts Selected for This Task`, without the rules for constructing the L1 prompt and for delegated execution, which address the builder.
 - Its first lines say that it is the reviewer rendering, what it leaves out, and that `system.md` and `selection-report.json` are in the same output directory.
 
@@ -186,7 +188,7 @@ Selected active constraints contribute authoritative validation obligations. Inv
 
 Each entry is a literal, case-sensitive substring (not a regular expression). When the list is present and the scope or a tag matched, the constraint is selected only if the task description, an acceptance criterion, or a touched file contains one of the entries. The selection reason is then `subject_match` and the evaluated files are the ones that contain it. If every touched file could be read and none contains an entry, the constraint is left out with the exclusion reason `no_subject_match`.
 
-Missing information never hides a constraint. It stays selected, with the reason `constraint_scope`, when no project root is configured, when the task has no files, or when any touched file cannot be read: a file the task has not created yet, a path outside the project root (including symlinks that leave it), a file over 2 MiB, or a directory with more than 400 files or 8 MiB. A constraint without `subject_patterns` behaves exactly as before. Each entry must be a non-empty string; anything else fails the compilation with a message naming the manifest.
+Missing information about the subject never hides a constraint whose scope or tag matched. It stays selected, with the reason `constraint_scope`, when no project root is configured, when the task has no files, or when any touched file cannot be read: a file the task has not created yet, a path outside the project root (including symlinks that leave it), a file over 2 MiB, or a directory with more than 400 files or 8 MiB. A constraint without `subject_patterns` behaves exactly as before. Each entry must be a non-empty string; anything else fails the compilation with a message naming the manifest.
 
 ## Project-document manifest
 

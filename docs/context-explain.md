@@ -92,7 +92,9 @@ When the compiler cannot reconstruct a stronger explanation from emitted evidenc
 An entry is also counted instead of repeated when the same briefing already states its fact (voku/agent-loop#1868). This applies to both briefings:
 
 - guidance excluded with `canonical_home_loaded` (applied guidance whose canonical home — repository memory or a project document — the briefing already loads with the same content) is counted by reason in the same `Omitted Guidance` block;
-- a selected Learning precedent is shown under `Relevant Learning Precedents`, and a declared path's navigation status under `Indexed Navigation Availability`. For each of the two, a `Provenance Stated Elsewhere in This Briefing` block carries one counted line that names the section, the authority and use of the counted entries, and `selection-report.json.context_explain`.
+- a selected Learning precedent is shown under `Relevant Learning Precedents`, an offered Finding under `Validated Findings on These Paths`, and a declared path's navigation status under `Indexed Navigation Availability`. For each of the three, a `Provenance Stated Elsewhere in This Briefing` block carries one counted line that names the section, the authority and use of the counted entries, and `selection-report.json.context_explain`.
+
+Findings that the budget left out, and a failed read of the Findings, have no entry here either: the section `Validated Findings on These Paths` states their number or the reason.
 
 Everything else stays rendered per item: guidance excluded for any other reason, selected guidance and constraints, project documents, commands, runtime constraints and every entry whose state is `UNKNOWN`, `INFERRED` or `BLOCKED`. `selection-report.json` keeps every entry.
 

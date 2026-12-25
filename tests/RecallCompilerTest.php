@@ -496,6 +496,19 @@ final class RecallCompilerTest extends TestCase
         (new RecallDecisionEngine())->decide(new TaskBrief('ITPNG-123', 'Auth', ['src/Auth/OAuth.php']), $items, [], [], readTaskFile: static fn (string $path): string => $content);
     }
 
+    public function testAFileTargetWithTheProofOfAnotherFileBlocksAlsoBehindASkillTarget(): void
+    {
+        $content = 'new 1 and new 2';
+        $hash = hash('sha256', $content);
+        $items = [
+            new RecallGuidance('g-1', 'ADD', 'skill', 'x', ['*'], null, 'new 1', 'reason', null, [], 'applied', appliedTargetSourceRef: 'skills/x/SKILL.md', appliedTargetContentHash: $hash),
+            new RecallGuidance('g-2', 'ADD', 'file', 'x', ['src/Auth'], null, 'new 2', 'reason', null, [], 'applied', appliedTargetSourceRef: 'skills/x/SKILL.md', appliedTargetContentHash: $hash),
+        ];
+        $this->expectException(\RuntimeException::class);
+        $this->expectExceptionMessage("Multiple active guidance items target 'x' (g-1, g-2)");
+        (new RecallDecisionEngine())->decide(new TaskBrief('ITPNG-123', 'Auth', ['src/Auth/OAuth.php']), $items, [], [], readTaskFile: static fn (string $path): string => $content);
+    }
+
     public function testDecidesThrowsOnDirectiveConflict(): void
     {
         $activeGuidance = [

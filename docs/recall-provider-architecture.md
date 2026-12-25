@@ -15,6 +15,7 @@ The provider architecture separates source ownership from Recall composition:
 | task priority, lane, handoff | typed `agent-kanban` projection | host projection + `kanban-context` provider |
 | project-wide memory | tracked `MEMORY.md` | `memory` provider |
 | promoted guidance, constraints, outcomes | `agent-learning` root | `agent-learning` provider |
+| LearningNotes and open validated Findings | typed `agent-learning` reads (`LearningLineageService::precedentsForTask()`, `LearningCatalog::openValidatedFindings()`) | optional `agent-learning-notes` and `agent-learning-findings` providers |
 | project tool/capability evidence | bounded project manifests/config names | `project-capabilities` provider |
 | symbols, relations, and bounded edit context | generated `agent-map` index | `agent-map` provider |
 | Skills and ADRs | Git-tracked project documents | explicit `project-documents` manifest provider |

@@ -100,6 +100,7 @@ final class FactResolver
             'project_skill' => 300,
             'learning_precedent' => 250,
             'repository_memory' => 200,
+            'learning_finding' => 150,
             'derived_navigation' => 100,
             default => 0,
         };

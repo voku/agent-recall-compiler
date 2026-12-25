@@ -44,7 +44,7 @@
     "voku/agent-learning": "^0.27.0"
   },
   "suggest": {
-    "voku/agent-learning": "Adds LearningNotes as task precedents and writes one history record per compilation (^0.27)"
+    "voku/agent-learning": "Adds LearningNotes as task precedents, validated Findings when its version can list them, and one history record per compilation (^0.27)"
   },
   "autoload": {
     "psr-4": {

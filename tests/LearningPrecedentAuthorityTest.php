@@ -46,4 +46,16 @@ final class LearningPrecedentAuthorityTest extends TestCase
         $withSkill = (new FactResolver())->resolve([$repositoryMemory, $precedent, $projectSkill]);
         self::assertSame(['skill.current'], array_column($withSkill->facts, 'id'));
     }
+
+    public function testAFindingLosesAgainstEverySourceThatSomeoneDecidedOn(): void
+    {
+        $fact = static fn (string $authority): RecallFact => new RecallFact($authority, 'any', $authority, 'source:' . $authority, ['src/'], ['text' => $authority], 'ownership.rule');
+
+        foreach (['learning_precedent', 'repository_memory', 'project_skill', 'approved_learning'] as $stronger) {
+            $resolved = (new FactResolver())->resolve([$fact('learning_finding'), $fact($stronger)]);
+            self::assertSame([$stronger], array_column($resolved->facts, 'id'));
+        }
+        $resolved = (new FactResolver())->resolve([$fact('derived_navigation'), $fact('learning_finding')]);
+        self::assertSame(['learning_finding'], array_column($resolved->facts, 'id'));
+    }
 }
