@@ -6,6 +6,8 @@ The format follows Keep a Changelog, and this project uses semantic versioning w
 
 ## [Unreleased]
 
+## [0.31.5] - 2026-12-25
+
 ### Fixed
 
 - `log-outcome` works when only this package is installed. Since 0.30.0 it failed with `Class "voku\AgentLearning\RecallCompilationRecord" not found` as soon as a rule was evaluated, because `voku/agent-learning` is only a development dependency. Without that package it now writes one schema 1.0 line per event, which agent-learning reads as well. With it, the history is unchanged.
