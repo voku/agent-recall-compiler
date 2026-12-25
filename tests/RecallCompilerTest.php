@@ -144,8 +144,10 @@ final class RecallCompilerTest extends TestCase
         $bundle = json_decode((string) file_get_contents($first . '/recall.bundle.json'), true, 512, JSON_THROW_ON_ERROR);
         self::assertSame('approved', $bundle['task']['status']);
         self::assertSame(['modules/ExampleView.php'], $bundle['task']['files']);
+        // Open Findings are a source of their own once the installed agent-learning can list them (0.27.3).
+        $findings = (new \voku\AgentRecallCompiler\Provider\AgentLearningFindingProjectionSource())->isAvailable() ? ['agent-learning-findings'] : [];
         self::assertSame(
-            ['agent-learning', 'agent-learning-notes', 'memory', 'task-context'],
+            ['agent-learning', ...$findings, 'agent-learning-notes', 'memory', 'task-context'],
             array_map(static fn (array $provider): string => $provider['manifest']['id'], $bundle['snapshot']['providers']),
         );
 
