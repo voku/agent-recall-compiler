@@ -1,5 +1,35 @@
 # Upgrading
 
+## The CLI refuses unknown options and arguments
+
+`compile`, `log-outcome`, `prompt` and `review` now exit 1 for an option or argument they do not know, and for a second value of an option that takes one. `review` still accepts `--language` and `--tone` more than once and uses the first. Before, they ignored it and reported success. A script that fails after the upgrade passed something that never had an effect: remove it, or correct the name that the message suggests.
+
+`compile --task-brief PATH` also refuses `--description`, `--file` and `--tag`, which it ignored, and a `--task` that names another task than the brief. Put the values into the brief.
+
+PHP code that creates `Command\OptionParser` itself now passes the command name and its options.
+
+## Artifacts name project sources relative to the project root
+
+`source_ref` and `source_path` in `facts.json` and `recall.bundle.json` hold a path relative to the project root for every source below it. Before, they repeated the path that was passed to `compile`. Bundle hashes and map digests therefore change once for the same input. Code that opens such a path resolves it against the project root. Facts of a document manifest are unchanged: their `source_ref` is relative to the manifest, and `canonical_source_ref` in the payload is relative to the project root.
+
+The project root is the directory that has `.agent-loop/learning`, or whose `.agent-loop/init.json` names the learning root. This also holds for a learning root that is a link or lies outside the project. If several projects share one, the project is the one that `--root` names, or the one of the working directory. For a learning root that neither finds, set `project_root` in its `config.json`; without it Recall takes the learning root itself for the project root.
+
+## `compile` finds a configured learning root
+
+Without `--root`, `compile` reads the learning root of the working directory, or of the nearest directory above it that has one, as `log-outcome` always did. A directory has a learning root if its `.agent-loop/init.json` names one, or if `.agent-loop/learning` exists. Before, `compile` only looked at `<cwd>/.agent-loop/learning`. In a nested project without a learning root, it now reads the one of the outer project, together with the `MEMORY.md` and `composer.json` there. To prevent that, create `.agent-loop/learning` in the nested project or pass `--root`.
+
+The search takes the nearest learning root whatever it holds. Before, `log-outcome` and `RecallRootResolver` skipped one without `findings/`, `proposals/`, `history/` or `templates/`, and one that `init.json` names but that does not exist. An `init.json` that is not valid JSON is now an error, also in the working directory when `--root` names a learning root elsewhere, because either project may use it. `compile` prints the learning root that it read, or says that it does not exist.
+
+`--root` names a project if its `.agent-loop/init.json` names a learning root. Otherwise it names a learning root if the directory has `findings/` or `proposals/`, and a project if not. A project with a `history/` or `templates/` directory of its own no longer counts as a learning root.
+
+## `review --root` names the project
+
+On the command line, relative paths of `review blindspots` and `review code` start from the project that `--root` names, by its directory or by its learning root. Before, they started from the learning root. A path below the learning root is still used if it has compiled output and the project has none there. For a learning root that no project names, the output that `compile` wrote below the working directory is used.
+
+## `review` reads the default directory of `compile`
+
+Without `--output-dir`, `review blindspots` and `review code` read `.agent-loop/recall/<task-id>` if the task has compiled output there, and `.agent-recall/current` otherwise. Before, they always read `.agent-recall/current`. If you compile to `.agent-recall/current` and an older output of the same task is still below `.agent-loop/recall/`, pass `--output-dir .agent-recall/current`.
+
 ## Packaged skills and prompt assets move to `resources/skills/`
 
 Skills and operating-prompt catalogs shipped by this package have moved from the repository root `skills/` to `resources/skills/`:

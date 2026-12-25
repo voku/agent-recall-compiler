@@ -19,6 +19,7 @@ final class TaskContextRecallProvider implements RecallProvider
 
     public function collect(TaskBrief $task, RecallRootConfig $rootConfig): RecallProviderResult
     {
+        $sourcePath = $task->sourcePath === null ? null : $rootConfig->projectSourceRef($task->sourcePath);
         $payload = [
             'task_id' => $task->id,
             'goal' => $task->description,
@@ -32,7 +33,7 @@ final class TaskContextRecallProvider implements RecallProvider
             'targets' => $task->targets,
             'status' => $task->status,
             'revision' => $task->revision,
-            'source_path' => $task->sourcePath,
+            'source_path' => $sourcePath,
             'governed_run' => $task->governedRun?->toArray(),
         ];
         if ($task->operatingPrompts !== []) {
@@ -50,7 +51,7 @@ final class TaskContextRecallProvider implements RecallProvider
                 $task->governedRun !== null
                     ? 'approved_contract_bound_to_governed_run'
                     : ($task->status === 'approved' ? 'approved_task_input' : 'task_input'),
-                $task->sourcePath ?? 'inline',
+                $sourcePath ?? 'inline',
                 $task->scopes === [] ? $task->files : $task->scopes,
                 $payload,
                 'task:' . $task->id,

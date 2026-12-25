@@ -30,13 +30,17 @@ use voku\AgentRecallCompiler\Rendering\CodeFence;
  */
 final readonly class ApprovalQueuePromptBuilder
 {
-    public function build(string $learningRoot, ?string $memoryPath = null): string
+    public function build(string $learningRoot, ?string $memoryPath = null, ?string $projectRoot = null): string
     {
+        if (!is_dir($learningRoot)) {
+            throw new RuntimeException('learning root does not exist: ' . $learningRoot);
+        }
         $candidates = $this->candidates($learningRoot);
-        $memory = $this->memory($learningRoot, $memoryPath);
+        $memory = $this->memory($learningRoot, $memoryPath, $projectRoot);
 
         if ($candidates === []) {
-            return "No candidate proposals are waiting. The approval queue is empty; there is nothing to decide.\n";
+            return "No candidate proposals are waiting. The approval queue is empty; there is nothing to decide.\n"
+                . sprintf("Learning root: %s\n", $this->oneLine($learningRoot));
         }
 
         $lines = [
@@ -206,11 +210,12 @@ final readonly class ApprovalQueuePromptBuilder
      * applied state is unknown rather than guessing, because guessing wrong in
      * either direction changes what the reviewer is being asked to do.
      */
-    private function memory(string $learningRoot, ?string $memoryPath): ?string
+    private function memory(string $learningRoot, ?string $memoryPath, ?string $projectRoot): ?string
     {
         $candidates = $memoryPath !== null
             ? [$memoryPath]
             : [
+                ...($projectRoot === null ? [] : [rtrim($projectRoot, '/') . '/MEMORY.md']),
                 rtrim($learningRoot, '/') . '/MEMORY.md',
                 dirname(rtrim($learningRoot, '/')) . '/MEMORY.md',
                 dirname(rtrim($learningRoot, '/'), 2) . '/MEMORY.md',

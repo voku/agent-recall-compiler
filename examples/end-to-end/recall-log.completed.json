@@ -7,12 +7,11 @@
   ],
   "evaluated_guidance": [
     {
-      "guidance_id": "skill.auth-context",
-      "guidance_type": "skill",
       "eligible": true,
+      "guidance_id": "proposal.2026-06-17.001",
+      "guidance_type": "skill",
       "selected": true,
       "selection_reason": "scope_overlap",
-      "exclusion_reason": null,
       "task_files": [
         "src/Auth/UserService.php"
       ]
@@ -20,12 +19,17 @@
   ],
   "guidance_outcomes": [
     {
-      "guidance_id": "skill.auth-context",
+      "guidance_id": "proposal.2026-06-17.001",
       "guidance_type": "skill",
       "selected": true,
       "applied": true,
       "outcome": "helpful",
-      "comment": "Prevented direct session access in the service layer."
+      "comment": "Prevented direct session access in the service layer.",
+      "attribution": {
+        "seen_before_decision": true,
+        "also_prescribed_by": []
+      }
     }
-  ]
+  ],
+  "operating_prompt_outcomes": []
 }

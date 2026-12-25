@@ -4,6 +4,18 @@
 
 The README keeps the entry path short; this document holds the operational details that would otherwise turn the README back into a second manual.
 
+## Options and arguments
+
+Every option takes a value, as `--name VALUE` or `--name=VALUE`. A value that starts with `--` needs the second form:
+
+```bash
+vendor/bin/agent-recall-compiler compile --task "PROJECT-367" --description="--dry-run is ignored"
+```
+
+Input that a command does not know is refused with exit code 1, and the message names it. This covers a misspelled option, an option of another command, an argument without its option, a draft given twice to `log-outcome`, and a second value for an option that takes one. Nothing is compiled or audited in that case. `compile --task-brief` takes the task from the brief alone: it refuses `--description`, `--file` and `--tag`, and a `--task` that names another task; `--target` and `--operating-prompt` add to the brief. `review` is the exception for `--language` and `--tone`: a host may append its own defaults, so the first value wins.
+
+`vendor/bin/agent-recall-compiler help` lists every command and option. `compile --help`, `log-outcome --help`, `prompt --help` and `review --help` list those of one command.
+
 ## Learning-root configuration
 
 A Learning root may define `config.json` so consumers do not hard-code the active constraint manifest directory:
@@ -21,14 +33,14 @@ Relative paths are resolved from the Learning root. Without configuration, the c
 
 ```bash
 vendor/bin/agent-recall-compiler compile \
-  --root infra/doc/agent-learning \
   --task "PROJECT-367" \
   --description "Implement the new region-aware menu navigation" \
   --file "src/Navigation/MenuEntry.php" \
   --file "tests/Navigation/MenuEntryTest.php" \
-  --output-dir ".agent-recall/current" \
   --compilation-id "compilation.PROJECT-367.2026-06-18.001"
 ```
+
+`compile` reads the learning root of the project and writes to `.agent-loop/recall/<task-id>`. `--root` and `--output-dir` name another place.
 
 The compiler prepares replayable task evidence, the human/model-readable briefing, validation obligations, and outcome drafts. It does not execute implementation work, the L2 construction pass, or validation commands.
 
@@ -37,14 +49,14 @@ The compiler prepares replayable task evidence, the human/model-readable briefin
 Use `--target` with an `agent-map` index when the task has an exact `Class::method` edit target:
 
 ```bash
+vendor/bin/agent-map build --paths=src
+
 vendor/bin/agent-recall-compiler compile \
-  --root infra/doc/agent-learning \
   --task "PROJECT-367" \
   --description "Reject inactive users before persistence" \
   --target "App\\Service\\UserService::save" \
   --map-index ".agent-map/php-symbols.json" \
-  --map-root "$PWD" \
-  --output-dir ".agent-recall/current"
+  --map-root "$PWD"
 ```
 
 `--target` is repeatable and requires `--map-index`. The index may be JSON or TOON. `--map-root` changes only the runtime checkout root used for source freshness and materialization, which is useful when the index was built inside Docker.
@@ -59,14 +71,12 @@ When `agent-map` has a derived search index, `--map-search-index` can add ranked
 vendor/bin/agent-map search-index build --database ".agent-map/search.sqlite"
 
 vendor/bin/agent-recall-compiler compile \
-  --root infra/doc/agent-learning \
   --task "PROJECT-367" \
   --description "Dunning reminder mails are sent twice for the same overdue invoice" \
   --map-index ".agent-map/php-symbols.json" \
   --map-root "$PWD" \
   --map-search-index ".agent-map/search.sqlite" \
-  --map-search-limit 8 \
-  --output-dir ".agent-recall/current"
+  --map-search-limit 8
 ```
 
 `--map-search-index` requires `--map-index`, and both must describe the same map snapshot. A snapshot mismatch is reported as a stale status fact rather than silently ranking against an older index.
@@ -79,7 +89,6 @@ A standalone compile may read task metadata from a JSON file:
 
 ```bash
 vendor/bin/agent-recall-compiler compile \
-  --root infra/doc/agent-learning \
   --task-brief "task-brief.json"
 ```
 
@@ -222,8 +231,7 @@ After execution and required validation, complete the generated draft and log th
 
 ```bash
 vendor/bin/agent-recall-compiler log-outcome \
-  --root infra/doc/agent-learning \
-  --draft ".agent-recall/current/recall-log.draft.json" \
+  --draft ".agent-loop/recall/PROJECT-367/recall-log.draft.json" \
   --by "<agent-or-human>" \
   --commit "<commit-or-working-tree>"
 ```
@@ -231,6 +239,8 @@ vendor/bin/agent-recall-compiler log-outcome \
 The generated draft starts with an empty `guidance_outcomes` list. Add a row only for selected guidance you have something to say about; unjudged selections are neutral and still recorded as selection events. An added `unknown` row needs a comment explaining why it cannot be judged. `guidance_outcomes_withheld_reason` is optional.
 
 For `helpful`, `irrelevant`, or `harmful`, a non-empty justification comment is required. `helpful` and `harmful` also require `applied=true`, and `helpful` requires decision-time `attribution` (`seen_before_decision`, `also_prescribed_by`; see [guidance-events.md](guidance-events.md)). Selection only proves that guidance entered the selected set; it does not prove model access, application, or usefulness.
+
+The command reports how many events it recorded, or `Nothing to log` when the draft holds no selection, no guidance outcome and no operating-prompt outcome. Then it writes nothing.
 
 The command appends immutable selection events to `history/recall-selections.jsonl` (one compilation record per compilation), finalized guidance outcomes to `history/outcomes.jsonl`, and selected operating-prompt outcomes to `history/operating-prompt-outcomes.jsonl`. These are durable evidence events, not automatic durable-guidance promotion or retirement decisions.
 
@@ -241,12 +251,12 @@ See [Guidance event history](guidance-events.md) for event shape, withholding se
 After implementation validation and before lifecycle close-out, Recall can generate deterministic blind-spot reports and review prompts without calling an LLM from the CLI:
 
 ```bash
-vendor/bin/agent-recall-compiler review blindspots PROJECT-367 \
-  --output-dir ".agent-recall/current"
+vendor/bin/agent-recall-compiler review blindspots PROJECT-367
 
-vendor/bin/agent-recall-compiler review code PROJECT-367 \
-  --output-dir ".agent-recall/current"
+vendor/bin/agent-recall-compiler review code PROJECT-367
 ```
+
+Without `--output-dir`, `review` reads `.agent-loop/recall/<task-id>`, where `compile` writes by default. For a task that has no compiled output there it reads `.agent-recall/current`. It refuses a directory whose output names another task. `--root` names the project, or its learning root as for `compile`, and relative paths start from that project. `compile` always writes below the working directory, so run both in the project, or pass `--output-dir`.
 
 `review blindspots` writes the blind-spot Markdown/JSON/prompt artifact set under the Recall reviews directory. `review code` writes the code-review prompt artifact.
 

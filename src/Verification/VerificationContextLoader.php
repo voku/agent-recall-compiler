@@ -7,8 +7,8 @@ namespace voku\AgentRecallCompiler\Verification;
 use RuntimeException;
 use voku\AgentMap\Context\EditContextPlanner;
 use voku\AgentMap\Context\EditContextPolicy;
-use voku\AgentMap\Index\AgentMapIndex;
 use voku\AgentMap\Index\IndexReader;
+use voku\AgentRecallCompiler\Provider\RuntimeMap;
 
 /** Loads exactly the map snapshot already selected for target-aware recall. */
 final readonly class VerificationContextLoader
@@ -30,26 +30,9 @@ final readonly class VerificationContextLoader
         if (!hash_equals($expectedMapDigest, $storedMap->mapDigest())) {
             throw new RuntimeException('Agent map changed during recall compilation; rebuild the briefing from one snapshot.');
         }
-        $runtimeMap = $this->withRuntimeRoot($storedMap, $sourceRoot);
+        $runtimeMap = RuntimeMap::at($storedMap, $sourceRoot);
         $context = $this->planner->plan($runtimeMap, $target, $policy);
 
         return new VerificationContext($runtimeMap, $context);
-    }
-
-    private function withRuntimeRoot(AgentMapIndex $map, ?string $sourceRoot): AgentMapIndex
-    {
-        $root = ($sourceRoot === null || trim($sourceRoot) === '')
-            ? $map->root
-            : rtrim($sourceRoot, '/\\');
-
-        return new AgentMapIndex(
-            schemaVersion: $map->schemaVersion,
-            root: $root,
-            backend: $map->backend,
-            files: $map->files,
-            relations: $map->relations,
-            diagnostics: $map->diagnostics,
-            fingerprint: $map->fingerprint,
-        );
     }
 }

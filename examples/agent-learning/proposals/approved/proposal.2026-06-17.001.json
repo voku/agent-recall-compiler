@@ -1,0 +1,25 @@
+{
+  "schema_version": "1.0",
+  "id": "proposal.2026-06-17.001",
+  "created_at": "2026-06-17T09:00:00+00:00",
+  "action": "ADD",
+  "target_type": "skill",
+  "target": "skill.auth-context",
+  "scope": [
+    "src/Auth/"
+  ],
+  "source_findings": [
+    "finding.2026-06-17.001"
+  ],
+  "old": null,
+  "new": "Pass the authenticated user as an explicit argument. Do not read the session in a service.",
+  "reason": "Session access in services broke background jobs, which have no session.",
+  "boundary": "Controllers and middleware may read the session.",
+  "validation": [
+    "vendor/bin/phpunit tests/Auth"
+  ],
+  "status": "approved",
+  "proposed_by": "example",
+  "approved_by": "example",
+  "approved_at": "2026-06-17T10:00:00+00:00"
+}

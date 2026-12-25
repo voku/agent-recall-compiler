@@ -43,6 +43,8 @@ final class BlindSpotReviewer
             throw new RuntimeException('Invalid task id.');
         }
 
+        ReviewedOutput::assertNotOfAnotherTask($this->path($this->relative($outputDir)), $taskId);
+
         $findings = [];
         $meta = $this->relative($outputDir) . '/meta.json';
         if (!is_file($this->path($meta))) {

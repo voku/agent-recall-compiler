@@ -11,10 +11,8 @@ Pass one explicitly when the caller already owns a stable compilation identity:
 
 ```bash
 vendor/bin/agent-recall-compiler compile \
-  --root infra/doc/agent-learning \
   --task PROJECT-123 \
   --file src/Auth/UserService.php \
-  --output-dir .agent-recall/current \
   --compilation-id compilation.PROJECT-123.2026-06-18.001
 ```
 
@@ -25,10 +23,12 @@ If omitted, the compiler generates a unique `compilation.<task>.<timestamp>.<ran
 Finalized event drafts append evaluated guidance to `history/recall-selections.jsonl`, one line per compilation. Each evaluated guidance item is one selection event with its own ID; the line stores what the events share once, selected guidance in full, and excluded guidance as guidance ID to event ID, grouped by exclusion reason and guidance type:
 
 ```json
-{"schema_version":"2.0","record_type":"recall-compilation","compilation_id":"compilation.PROJECT-123.2026-06-18.001","task_id":"PROJECT-123","recorded_at":"2026-06-18T10:00:00+00:00","task_files":["src/Auth/UserService.php"],"selections":[{"id":"recall-selection.2026-06-18.001","guidance_id":"skill.auth-context","guidance_type":"skill","eligible":true,"selected":true,"selection_reason":"scope_overlap","exclusion_reason":null}],"excluded":{"no_scope_overlap":{"memory":{"proposal.2026-06-02.004":"recall-selection.2026-06-18.002"}}}}
+{"schema_version":"2.0","record_type":"recall-compilation","compilation_id":"compilation.PROJECT-123.2026-06-18.001","task_id":"PROJECT-123","recorded_at":"2026-06-18T10:00:00+00:00","task_files":["src/Auth/UserService.php"],"selections":[{"id":"recall-selection.2026-06-18.001","guidance_id":"proposal.2026-06-17.001","guidance_type":"skill","eligible":true,"selected":true,"selection_reason":"scope_overlap","exclusion_reason":null}],"excluded":{"no_scope_overlap":{"memory":{"proposal.2026-06-02.004":"recall-selection.2026-06-18.002"}}}}
 ```
 
 `voku/agent-learning` owns this record (`RecallCompilationRecord`, since 0.27.0) and reads it back as the schema 1.0 events it stands for. Older per-event lines stay valid, and `agent-learning history-compact` rewrites them into compilation records without losing an event.
+
+`voku/agent-learning` is optional. Without it, `log-outcome` writes one schema 1.0 line per event, and refuses to append to a history that holds compilation records from today, because it cannot check them for duplicates.
 
 Selection means that deterministic Recall evaluation reached that guidance item and records whether it was selected. It does not prove model access, application, or usefulness.
 
@@ -40,7 +40,7 @@ Add a `guidance_outcomes` row only for guidance you have something to say about,
 
 ```json
 {
-  "guidance_id": "skill.auth-context",
+  "guidance_id": "proposal.2026-06-17.001",
   "guidance_type": "skill",
   "selected": true,
   "applied": true,
@@ -75,8 +75,7 @@ For a finalized row:
 
 ```bash
 vendor/bin/agent-recall-compiler log-outcome \
-  --root infra/doc/agent-learning \
-  --draft .agent-recall/current/recall-log.draft.json \
+  --draft .agent-loop/recall/PROJECT-123/recall-log.draft.json \
   --by "Lars Moelleken" \
   --commit abc1234
 ```

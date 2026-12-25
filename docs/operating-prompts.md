@@ -194,7 +194,7 @@ Changing only `run_id` changes lineage, not task semantics or prompt selection. 
 The CLI option is still named `--task-brief` for compatibility with the standalone parser surface, but in a governed run it points to the governed Recall envelope rather than `.agent-session/work-brief.json`:
 
 ```bash
-agent-recall-compiler compile \
+vendor/bin/agent-recall-compiler compile \
   --task-brief .agent-loop/runs/TEST-42/recall-input.json \
   --operating-prompt-manifest /path/to/operating-prompts.json
 ```
@@ -212,7 +212,7 @@ PLAN -> APPROVE/PREPARE RUN -> CONTEXT -> CONTRACT -> IMPLEMENT
 `workflow plan` records the prompt manifest source and selected recipe/arguments in the revisioned durable Task Contract. `workflow approve` approves the exact revision, prepares or resumes the governed Run, persists that Run's `recall-input.json`, and invokes Recall against the envelope. The agent then uses the L2 section plus current recall evidence to construct exactly one project-specific L1 document and persists it through the workflow contract gate:
 
 ```bash
-agent-loop workflow contract TEST-42 \
+vendor/bin/agent-loop workflow contract TEST-42 \
   --status ready \
   --from .agent-loop/tmp/TEST-42-l1.md \
   --by agent
@@ -227,7 +227,7 @@ The recall compiler itself still does not execute the generated prompt and does 
 Standalone compilation remains available for independent exploration and tooling. It is intentionally **not** a governed Run merely because it accepts task fields:
 
 ```bash
-agent-recall-compiler compile \
+vendor/bin/agent-recall-compiler compile \
   --task TEST-42 \
   --description "Raise the verification bar for the parser." \
   --file src/Parser.php \

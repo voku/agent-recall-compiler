@@ -4,6 +4,7 @@ declare(strict_types=1);
 
 namespace voku\AgentRecallCompiler\Provider;
 
+use RuntimeException;
 use voku\AgentRecallCompiler\CanonicalJson;
 use voku\AgentRecallCompiler\RecallGuidance;
 use voku\AgentRecallCompiler\RecallRepository;
@@ -28,6 +29,12 @@ final class LearningRecallProvider implements RecallProvider
 
     public function collect(TaskBrief $task, RecallRootConfig $rootConfig): RecallProviderResult
     {
+        $unreadable = $this->repository->unreadableGuidanceFiles($rootConfig->root);
+        if ($unreadable !== []) {
+            // A rule that cannot be read must not be missing from the briefing without a word.
+            throw new RuntimeException('guidance is not a readable JSON object: ' . implode(', ', $unreadable));
+        }
+
         $activeGuidance = $this->withAppliedTargetEvidence(
             $rootConfig->root,
             $this->repository->loadActiveGuidance($rootConfig->root),

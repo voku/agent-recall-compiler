@@ -87,6 +87,8 @@ final class ReviewPromptBuilder
     /** @return array<string, string> */
     private function collectArtifacts(string $taskId, string $outputDir): array
     {
+        ReviewedOutput::assertNotOfAnotherTask($this->path($this->relative($outputDir)), $taskId);
+
         $artifacts = [];
         // Both prompts ask for a review, so they embed the reviewer briefing. Outputs of older versions have only system.md.
         $this->addArtifact($artifacts, $this->relative($outputDir) . '/system.reviewer.md');

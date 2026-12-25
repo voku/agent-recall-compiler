@@ -47,26 +47,52 @@ final class CompileCommand
 {
     private readonly RecallRootResolver $rootResolver;
     private readonly RecallPromptBuilder $promptBuilder;
-    private readonly OptionParser $optionParser;
 
     public function __construct(private readonly bool $reportToStdout = true)
     {
         $this->rootResolver = new RecallRootResolver();
         $this->promptBuilder = new RecallPromptBuilder();
-        $this->optionParser = new OptionParser();
+    }
+
+    public static function optionParser(): OptionParser
+    {
+        return new OptionParser('compile', [
+            new CommandOption('root', 'PATH', 'Learning root, or the project that has one (default: found from <cwd> upwards).'),
+            new CommandOption('task-brief', 'PATH', 'Path to JSON task brief file.'),
+            new CommandOption('output-dir', 'PATH', 'Compile output (default: <cwd>/.agent-loop/recall/<task-id>).'),
+            new CommandOption('task', 'ID', 'Inline task ID selector.'),
+            new CommandOption('description', 'DESC', 'Inline task description text.'),
+            new CommandOption('file', 'PATH', 'Inline changed file path.', repeatable: true),
+            new CommandOption('target', 'CLASS::METHOD', 'Exact agent-map edit target. Requires --map-index.', repeatable: true),
+            new CommandOption('tag', 'LABEL', 'Inline relevance tag (domain/system/capability).', repeatable: true),
+            new CommandOption('operating-prompt', 'JSON', 'Task-selected operating prompt request.', repeatable: true),
+            new CommandOption('operating-prompt-source', 'bundled', 'Use the Recall-owned bundled consumer manifest.'),
+            new CommandOption('operating-prompt-manifest', 'PATH', 'Versioned custom operating prompt manifest.', repeatable: true),
+            new CommandOption('feedback', 'PATH', 'Untrusted peer-agent feedback file to assess (JSON or text).'),
+            new CommandOption('map-index', 'PATH', 'Agent-map JSON or TOON index. Required when --target is used.'),
+            new CommandOption('map-root', 'PATH', 'Project root used to verify map entries when the index came from another runtime.'),
+            new CommandOption('map-search-index', 'PATH', 'Derived agent-map search database (agent-map search-index build). Adds ranked candidates.'),
+            new CommandOption('map-search-limit', 'N', 'How many ranked candidates to include (default 8).'),
+            new CommandOption('edit-focus', 'TEXT', 'Narrow target source context around this literal.', repeatable: true),
+            new CommandOption('itp-source-hints', 'PATH', 'Optional JSON from itp-context-source-hints (checked against source hashes).'),
+            new CommandOption('kanban-context', 'PATH', 'Optional stable JSON projection owned by the board integration.'),
+            new CommandOption('document-manifest', 'PATH', 'Git-tracked scoped skill/ADR manifest.', repeatable: true),
+            new CommandOption('compilation-id', 'ID', 'Stable ID for this compile session.'),
+        ]);
     }
 
     /** @param list<string> $tokens */
     public function run(array $tokens): int
     {
-        $parsed = $this->optionParser->parse($tokens);
+        $parsed = self::optionParser()->parse($tokens);
         $rootConfig = $this->rootResolver->resolve($parsed->stringOption('root'));
 
         $targets = $parsed->stringOptions('target');
         $inlineOperatingPrompts = $this->parseOperatingPrompts($parsed->stringOptions('operating-prompt'));
         $briefPath = $parsed->stringOption('task-brief');
         if ($briefPath !== null) {
-            $task = (new JsonTaskBriefResolver())->resolveFile($briefPath);
+            $task = (new JsonTaskBriefResolver())->resolveFile($rootConfig->resolveArgument($briefPath));
+            $this->assertNoInlineTask($parsed, $task->id);
             $task = $this->withAdditionalTargets($task, $targets);
             $task = $this->withAdditionalOperatingPrompts($task, $inlineOperatingPrompts);
         } else {
@@ -84,7 +110,7 @@ final class CompileCommand
             );
         }
 
-        $operatingPromptManifests = $parsed->stringOptions('operating-prompt-manifest');
+        $operatingPromptManifests = array_map($rootConfig->resolveArgument(...), $parsed->stringOptions('operating-prompt-manifest'));
         $operatingPromptSource = $parsed->stringOption('operating-prompt-source');
         if ($operatingPromptSource !== null) {
             if ($operatingPromptSource !== 'bundled') {
@@ -97,10 +123,6 @@ final class CompileCommand
         }
 
         $outputDir = $parsed->stringOption('output-dir') ?? '.';
-        if (!is_dir($outputDir) && !mkdir($outputDir, 0777, true) && !is_dir($outputDir)) {
-            throw new RuntimeException(sprintf('Directory "%s" was not created', $outputDir));
-        }
-
         $compilationId = $parsed->stringOption('compilation-id') ?? $this->generateCompilationId($task->id);
 
         $feedbackPath = $parsed->stringOption('feedback');
@@ -119,6 +141,9 @@ final class CompileCommand
         if ($mapSearchIndex !== null && $mapIndex === null) {
             throw new InvalidArgumentException('compile --map-search-index requires --map-index');
         }
+        $mapIndex = $mapIndex === null ? null : $rootConfig->resolveArgument($mapIndex);
+        $mapRoot = $mapRoot === null ? null : $rootConfig->resolveArgument($mapRoot);
+        $mapSearchIndex = $mapSearchIndex === null ? null : $rootConfig->resolveArgument($mapSearchIndex, mayBeMissing: true);
         $mapPolicy = new EditContextPolicy(
             focusTerms: $parsed->stringOptions('edit-focus'),
             includeRelatedContext: $parsed->stringOptions('edit-focus') === [],
@@ -152,14 +177,14 @@ final class CompileCommand
             }
             $sourceHints = $parsed->stringOption('itp-source-hints');
             if ($sourceHints !== null) {
-                $providers[] = new ItpSourceHintsRecallProvider($sourceHints);
+                $providers[] = new ItpSourceHintsRecallProvider($rootConfig->resolveArgument($sourceHints));
             }
             $kanbanContext = $parsed->stringOption('kanban-context');
             if ($kanbanContext !== null) {
-                $providers[] = new KanbanContextRecallProvider($kanbanContext);
+                $providers[] = new KanbanContextRecallProvider($rootConfig->resolveArgument($kanbanContext));
             }
             foreach ($parsed->stringOptions('document-manifest') as $manifestPath) {
-                $providers[] = new ScopedDocumentRecallProvider($manifestPath);
+                $providers[] = new ScopedDocumentRecallProvider($rootConfig->resolveArgument($manifestPath));
             }
             $compilation = (new RecallCompilationService($providers))->compile($task, $rootConfig);
             $result = $compilation->result;
@@ -172,6 +197,7 @@ final class CompileCommand
                 true,
                 $e->getMessage(),
             );
+            $this->createDirectory($outputDir);
             $earlierArtifacts = $this->unchangedArtifacts($outputDir);
             $this->writeFile($outputDir . '/meta.json', $blockedMeta);
             // A blocked compile has no briefing. One left by an earlier compile would be read as the current one.
@@ -283,6 +309,7 @@ final class CompileCommand
             );
         }
 
+        $this->createDirectory($outputDir);
         $this->writeFile($outputDir . '/system.md', $systemMd);
         $this->writeFile($outputDir . '/system.reviewer.md', $reviewerSystemMd);
         $this->writeFile($outputDir . '/meta.json', $metaJson);
@@ -311,6 +338,11 @@ final class CompileCommand
             fwrite(\STDOUT, sprintf("Briefing compiled successfully under: %s/\n", rtrim($outputDir, '/')));
             fwrite(\STDOUT, sprintf("- compilation ID: %s\n", $compilationId));
             fwrite(\STDOUT, sprintf("- system.md (selected guidance: %d, selected constraints: %d)\n", count($result->selectedGuidance), count($result->selectedConstraints)));
+            $hasLearningRoot = is_dir($rootConfig->root);
+            $learningRoot = $this->fromWorkingDirectory($rootConfig->root);
+            fwrite(\STDOUT, $hasLearningRoot
+                ? sprintf("- learning root: %s\n", $learningRoot)
+                : sprintf("- no guidance was read: the learning root %s does not exist\n", $learningRoot));
             fwrite(\STDOUT, "- system.reviewer.md (reviewer rendering of the same compilation)\n");
             fwrite(\STDOUT, "- recall.bundle.json (canonical, replayable)\n");
             fwrite(\STDOUT, "- facts.json and selection-report.json\n");
@@ -319,11 +351,18 @@ final class CompileCommand
                 fwrite(\STDOUT, "- verification-plan.json (public questions, checklist, and gates)\n");
                 fwrite(\STDOUT, "- verification-key.json (verifier-owned expected answers)\n");
             }
-            fwrite(\STDOUT, "- recall-log.draft.json\n");
+            $nothingToLog = $result->evaluatedGuidance === [] && $task->operatingPrompts === [];
+            fwrite(\STDOUT, '- recall-log.draft.json' . match (true) {
+                !$nothingToLog => '',
+                $hasLearningRoot => ' (nothing to log: no guidance and no operating prompt applies)',
+                default => ' (nothing to log)',
+            } . "\n");
             if ($feedbackAssessment !== null) {
                 fwrite(\STDOUT, "- feedback-assessment.draft.json (untrusted peer feedback to verify)\n");
             }
-            fwrite(\STDOUT, $this->logOutcomeHandoff(rtrim($outputDir, '/') . '/recall-log.draft.json', $parsed->stringOption('root')));
+            if (!$nothingToLog) {
+                fwrite(\STDOUT, $this->logOutcomeHandoff(rtrim($outputDir, '/') . '/recall-log.draft.json', $parsed->stringOption('root')));
+            }
         }
 
         return 0;
@@ -337,14 +376,28 @@ final class CompileCommand
     {
         $command = 'vendor/bin/agent-recall-compiler log-outcome';
         if ($explicitRoot !== null && trim($explicitRoot) !== '') {
-            $command .= ' --root ' . $this->shellArgument($explicitRoot);
+            $command .= ' --root=' . $this->shellArgument($explicitRoot);
         }
-        $command .= ' --draft ' . $this->shellArgument($draftPath) . ' --by <actor> --commit <sha>';
+        $command .= ' --draft=' . $this->shellArgument($draftPath) . ' --by <actor> --commit <sha>';
 
         return "After implementation and validation, complete the draft and log it:\n"
             . '  ' . $command . "\n"
             . "  <actor>: who did the work (agent or human name)\n"
             . "  <sha>: the commit the outcome describes, or working-tree\n";
+    }
+
+    private function fromWorkingDirectory(string $path): string
+    {
+        $directory = rtrim(str_replace('\\', '/', (string) getcwd()), '/') . '/';
+
+        return str_starts_with($path, $directory) ? substr($path, strlen($directory)) : $path;
+    }
+
+    private function createDirectory(string $directory): void
+    {
+        if (!is_dir($directory) && !mkdir($directory, 0777, true) && !is_dir($directory)) {
+            throw new RuntimeException(sprintf('Directory "%s" was not created', $directory));
+        }
     }
 
     private function shellArgument(string $value): string
@@ -413,6 +466,28 @@ final class CompileCommand
         $meta['verification_generator'] = $verification->plan->generator;
 
         return CanonicalJson::pretty($meta);
+    }
+
+    /** An inline task next to a brief would be ignored. `CompileRequest` refuses the two together as well. */
+    private function assertNoInlineTask(ParsedOptions $options, string $briefTaskId): void
+    {
+        foreach (['description', 'file', 'tag'] as $name) {
+            if ($options->stringOptions($name) !== []) {
+                throw new InvalidArgumentException(sprintf(
+                    'compile takes the task from --task-brief and does not use --%s. Put it into the brief.',
+                    $name,
+                ));
+            }
+        }
+
+        $taskId = $options->stringOption('task');
+        if ($taskId !== null && trim($taskId) !== $briefTaskId) {
+            throw new InvalidArgumentException(sprintf(
+                'compile got --task %s, but the task of --task-brief is %s.',
+                $taskId,
+                $briefTaskId,
+            ));
+        }
     }
 
     /** @param list<string> $targets */

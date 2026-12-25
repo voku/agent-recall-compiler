@@ -23,6 +23,21 @@ final readonly class RecallFact
     ) {
     }
 
+    public function withSourceRef(string $sourceRef): self
+    {
+        return new self(
+            $this->id,
+            $this->type,
+            $this->authority,
+            $sourceRef,
+            $this->scope,
+            $this->payload,
+            $this->conflictKey,
+            $this->priority,
+            $this->lifecycle,
+        );
+    }
+
     /** @return array<string, mixed> */
     public function toArray(): array
     {

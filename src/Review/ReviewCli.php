@@ -6,15 +6,29 @@ namespace voku\AgentRecallCompiler\Review;
 
 use InvalidArgumentException;
 use RuntimeException;
+use voku\AgentRecallCompiler\Command\CommandOption;
+use voku\AgentRecallCompiler\Command\OptionParser;
+use voku\AgentRecallCompiler\Command\ParsedOptions;
+use voku\AgentRecallCompiler\Output\CompiledRecallOutputReader;
+use voku\AgentRecallCompiler\RecallRootResolver;
 
 final class ReviewCli
 {
+    private const string FORMER_DIRECTORY = '.agent-recall/current';
+
     /** @var list<ReviewCoverageClaim> */
     private array $coverageClaims = [];
 
     private ?ReviewCheckpoint $reviewCheckpoint = null;
 
-    public function __construct(private readonly string $workspacePath) {}
+    /**
+     * @param bool $rootNamesWorkspace Whether `--root` replaces the workspace, as on the command line. A host such as
+     *                                 agent-loop passes its workspace here, and its own `--root` has no effect.
+     */
+    public function __construct(
+        private readonly string $workspacePath,
+        private readonly bool $rootNamesWorkspace = false,
+    ) {}
 
     /**
      * The same CLI with unverified implementing-agent coverage claims for the `blindspots` and `code` prompts.
@@ -55,7 +69,7 @@ final class ReviewCli
         $command = array_shift($tokens) ?? 'help';
 
         if (in_array($command, ['help', '--help', '-h', ''], true)) {
-            echo $this->usage();
+            echo self::usage();
             return 0;
         }
 
@@ -63,48 +77,134 @@ final class ReviewCli
             return $this->unknownCommand($command);
         }
 
-        if (count($tokens) === 1 && in_array($tokens[0], ['--help', '-h'], true)) {
-            echo $this->usage();
+        if (OptionParser::asksForHelp($tokens)) {
+            echo self::usage();
             return 0;
         }
 
-        if ($command === 'first-draft') {
-            if ($tokens !== []) {
-                fwrite(\STDERR, "[ERROR] review first-draft accepts no arguments or options.\n");
-                return 1;
+        try {
+            if ($command === 'first-draft') {
+                (new OptionParser('review first-draft', []))->parse($tokens);
+                echo (new FirstDraftReviewPromptBuilder())->build() . "\n";
+                return 0;
             }
 
-            echo (new FirstDraftReviewPromptBuilder())->build() . "\n";
-            return 0;
+            $parsed = self::optionParser($command)->parse($tokens);
+        } catch (InvalidArgumentException $exception) {
+            fwrite(\STDERR, '[ERROR] ' . $exception->getMessage() . "\n");
+            return 1;
         }
-
-        $parsed = $this->parseOptions($tokens);
-        $taskId = $parsed['arguments'][0] ?? '';
-        $outputDir = $this->stringOption($parsed['options'], 'output-dir');
-        if ($outputDir === null || trim($outputDir) === '') {
-            $outputDir = '.agent-recall/current';
-        }
-
+        $taskId = $parsed->arguments[0] ?? '';
         if (!BlindSpotReviewer::isValidTaskId($taskId)) {
             fwrite(\STDERR, "[ERROR] Invalid or missing task id. Use an alphanumeric first character followed by letters, numbers, dots, underscores, or hyphens.\n");
             return 1;
         }
 
+        $root = $parsed->stringOption('root');
+        if ($root === null || !$this->rootNamesWorkspace) {
+            return $this->review($command, $taskId, $parsed);
+        }
+
         try {
-            return match ($command) {
-                'blindspots' => $this->runBlindspots(
+            $workspacePath = $this->workspaceNamedBy($root, $taskId, trim($parsed->stringOption('output-dir') ?? ''));
+        } catch (RuntimeException $exception) {
+            fwrite(\STDERR, '[ERROR] ' . $exception->getMessage() . "\n");
+            return 1;
+        }
+
+        return $this->inWorkspace($workspacePath)->review($command, $taskId, $parsed);
+    }
+
+    /** The project that `--root` names, by its directory or by its learning root as for `compile`. */
+    private function workspaceNamedBy(string $root, string $taskId, string $outputDir): string
+    {
+        $directory = realpath($root);
+        if ($directory === false || !is_dir($directory)) {
+            throw new RuntimeException('Option --root names no directory: ' . $root);
+        }
+        $directory = str_replace('\\', '/', $directory);
+        $resolver = new RecallRootResolver();
+        $rootConfig = $resolver->resolve($root);
+        $learningRoot = $rootConfig->root;
+        $project = $resolver->projectDirectory($learningRoot, $root) ?? $rootConfig->projectRoot ?? $directory;
+        $workingDirectory = str_replace('\\', '/', (string) getcwd());
+        // `compile` writes below the working directory. That is the only clue if no project names the learning root.
+        $isUnclaimed = $project === $learningRoot;
+
+        if (str_starts_with($outputDir, '/')) {
+            return match (true) {
+                str_starts_with($outputDir, $project . '/') => $project,
+                str_starts_with($outputDir, $learningRoot . '/') => $learningRoot,
+                $isUnclaimed && str_starts_with($outputDir, $workingDirectory . '/') => $workingDirectory,
+                default => $project,
+            };
+        }
+
+        // Output may also lie below the learning root, where `--root` used to start every path.
+        $directories = $outputDir === '' ? [self::compileDirectory($taskId), self::FORMER_DIRECTORY] : [$outputDir];
+        foreach ([$project, $learningRoot] as $workspace) {
+            foreach ($directories as $candidate) {
+                if (ReviewedOutput::existsFor($workspace . '/' . $candidate, $taskId)) {
+                    return $workspace;
+                }
+            }
+        }
+
+        if ($isUnclaimed) {
+            $reader = new CompiledRecallOutputReader();
+            foreach ($directories as $candidate) {
+                if ($reader->read($workingDirectory . '/' . $candidate)?->describesTask($taskId) === true) {
+                    return $workingDirectory;
+                }
+            }
+        }
+
+        return $project;
+    }
+
+    private function inWorkspace(string $workspacePath): self
+    {
+        $cli = new self($workspacePath);
+        $cli->coverageClaims = $this->coverageClaims;
+        $cli->reviewCheckpoint = $this->reviewCheckpoint;
+
+        return $cli;
+    }
+
+    private function review(string $command, string $taskId, ParsedOptions $parsed): int
+    {
+        $outputDir = $parsed->stringOption('output-dir');
+        if ($outputDir === null || trim($outputDir) === '') {
+            $outputDir = $this->defaultOutputDirectory($taskId);
+        }
+
+        try {
+            return $command === 'blindspots'
+                ? $this->runBlindspots(
                     $taskId,
                     $outputDir,
-                    $this->contractRevision($parsed['options']),
-                    $this->implementationSnapshot($parsed['options']),
-                    $this->promptOptions($parsed['options']),
-                ),
-                'code' => $this->runCode($taskId, $outputDir, $this->promptOptions($parsed['options'])),
-            };
+                    $this->contractRevision($parsed),
+                    $this->implementationSnapshot($parsed),
+                    $this->promptOptions($parsed),
+                )
+                : $this->runCode($taskId, $outputDir, $this->promptOptions($parsed));
         } catch (RuntimeException|InvalidArgumentException $exception) {
             fwrite(\STDERR, '[ERROR] ' . $exception->getMessage() . "\n");
             return 1;
         }
+    }
+
+    /** Where `compile` writes by default, or the former shared directory for a task that was not compiled there. */
+    private function defaultOutputDirectory(string $taskId): string
+    {
+        $directory = self::compileDirectory($taskId);
+
+        return is_file(rtrim($this->workspacePath, '/') . '/' . $directory . '/meta.json') ? $directory : self::FORMER_DIRECTORY;
+    }
+
+    private static function compileDirectory(string $taskId): string
+    {
+        return '.agent-loop/recall/' . $taskId;
     }
 
     private function runBlindspots(
@@ -142,13 +242,13 @@ final class ReviewCli
 
     private function runCode(string $taskId, string $outputDir, ReviewPromptOptions $promptOptions): int
     {
+        $prompt = (new CodeReviewPromptBuilder($this->workspacePath))->build($taskId, $outputDir, $promptOptions, $this->coverageClaims);
         $relativeDirectory = rtrim($outputDir, '/') . '/reviews';
         $directory = str_starts_with($relativeDirectory, '/') ? $relativeDirectory : rtrim($this->workspacePath, '/') . '/' . $relativeDirectory;
         if (!is_dir($directory) && !mkdir($directory, 0o775, true) && !is_dir($directory)) {
             throw new RuntimeException('Unable to create review directory: ' . $directory);
         }
 
-        $prompt = (new CodeReviewPromptBuilder($this->workspacePath))->build($taskId, $outputDir, $promptOptions, $this->coverageClaims);
         $path = $directory . '/' . $taskId . '.code.prompt.md';
         ReviewFileWriter::write($this->workspacePath, $path, $prompt);
 
@@ -160,11 +260,11 @@ final class ReviewCli
     private function unknownCommand(string $command): int
     {
         fwrite(\STDERR, "Unknown review command: {$command}\n\n");
-        fwrite(\STDERR, $this->usage());
+        fwrite(\STDERR, self::usage());
         return 1;
     }
 
-    private function usage(): string
+    public static function usage(): string
     {
         return <<<'TXT'
 agent-recall-compiler review - deterministic evidence audits and review-prompt helpers.
@@ -181,52 +281,41 @@ Commands:
   blindspots <task-id>  Run a deterministic prerequisite/evidence audit and emit the semantic L2 blind-spot review prompt. The command does not execute that semantic review.
   code <task-id>        Generate an L2 code-review prompt from recall artifacts and task files.
 
-TXT;
+Options of blindspots and code, as --name VALUE or --name=VALUE:
+
+TXT . self::optionParser('blindspots')->describeOptions();
     }
 
-    /**
-     * @param list<string> $tokens
-     * @return array{options: array<string, list<string>>, arguments: list<string>}
-     */
-    private function parseOptions(array $tokens): array
+    private static function optionParser(string $command): OptionParser
     {
-        $options = [];
-        $arguments = [];
-        $i = 0;
-        $count = count($tokens);
-        while ($i < $count) {
-            $token = $tokens[$i];
-            if (str_starts_with($token, '--')) {
-                $name = substr($token, 2);
-                $value = '';
-                if ($i + 1 < $count && !str_starts_with($tokens[$i + 1], '--')) {
-                    $value = $tokens[$i + 1];
-                    $i++;
-                }
-                $options[$name][] = $value;
-            } else {
-                $arguments[] = $token;
-            }
-            $i++;
+        $options = [
+            new CommandOption('root', 'PATH', 'Project that relative paths start from, or its learning root (default: <cwd>). A host such as agent-loop passes its own project and ignores this option.'),
+            new CommandOption('output-dir', 'PATH', 'Recall output directory of the task (default: .agent-loop/recall/<task-id>, or .agent-recall/current if that has none).'),
+            // A host such as agent-loop appends its configured language and tone; the first value wins.
+            new CommandOption('language', 'TAG', 'Language of the review (default: en). The first value wins.', repeatable: true),
+            new CommandOption('tone', 'measured|direct|unflinching', 'Tone of the review (default: measured). The first value wins.', repeatable: true),
+            new CommandOption('focus', 'TEXT', 'One line the review looks at first.'),
+        ];
+        if ($command === 'blindspots') {
+            $options[] = new CommandOption('contract-revision', 'N', 'Contract revision, for blindspots only. Requires --implementation-snapshot.');
+            $options[] = new CommandOption('implementation-snapshot', 'sha256:DIGEST', 'Snapshot digest, for blindspots only. Requires --contract-revision.');
         }
 
-        return ['options' => $options, 'arguments' => $arguments];
+        return new OptionParser('review ' . $command, $options, maxArguments: 1);
     }
 
-    /** @param array<string, list<string>> $options */
-    private function promptOptions(array $options): ReviewPromptOptions
+    private function promptOptions(ParsedOptions $options): ReviewPromptOptions
     {
         return new ReviewPromptOptions(
-            language: $this->stringOption($options, 'language') ?? 'en',
-            tone: $this->stringOption($options, 'tone') ?? 'measured',
-            focus: $this->stringOption($options, 'focus'),
+            language: $options->stringOption('language') ?? 'en',
+            tone: $options->stringOption('tone') ?? 'measured',
+            focus: $options->stringOption('focus'),
         );
     }
 
-    /** @param array<string, list<string>> $options */
-    private function contractRevision(array $options): ?int
+    private function contractRevision(ParsedOptions $options): ?int
     {
-        $value = $this->stringOption($options, 'contract-revision');
+        $value = $options->stringOption('contract-revision');
         if ($value === null) {
             return null;
         }
@@ -237,10 +326,9 @@ TXT;
         return (int) $value;
     }
 
-    /** @param array<string, list<string>> $options */
-    private function implementationSnapshot(array $options): ?string
+    private function implementationSnapshot(ParsedOptions $options): ?string
     {
-        $value = $this->stringOption($options, 'implementation-snapshot');
+        $value = $options->stringOption('implementation-snapshot');
         if ($value === null) {
             return null;
         }
@@ -250,11 +338,5 @@ TXT;
         }
 
         return $value;
-    }
-
-    /** @param array<string, list<string>> $options */
-    private function stringOption(array $options, string $name): ?string
-    {
-        return $options[$name][0] ?? null;
     }
 }

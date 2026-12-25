@@ -19,8 +19,14 @@ final class OutcomeLogger
         $this->eventHistoryWriter = new EventHistoryWriter();
     }
 
-    /** Log a finalized outcome from draft file. */
+    /** Log a finalized outcome from draft file and return its id. */
     public function log(string $root, string $draftPath, string $actor, string $commit): string
+    {
+        return $this->record($root, $draftPath, $actor, $commit)->id;
+    }
+
+    /** Log a finalized outcome from draft file and return what was appended. */
+    public function record(string $root, string $draftPath, string $actor, string $commit): LoggedOutcome
     {
         if (!is_file($draftPath)) {
             throw new RuntimeException('outcome draft file not found: ' . $draftPath);
@@ -80,7 +86,7 @@ final class OutcomeLogger
                 throw new RuntimeException('invalid or empty guidance reference in outcome list');
             }
             if (!in_array($ref, $validIds, true)) {
-                throw new RuntimeException(sprintf("referenced guidance '%s' does not exist in learning repository", $ref));
+                throw $this->unknownGuidance($root, $ref);
             }
         }
         $this->assertSelectedFeedbackIsExplicit($selected, $helpful, $irrelevant, $harmful);
@@ -154,7 +160,7 @@ final class OutcomeLogger
             throw new RuntimeException('failed to write outcome record to outcomes.jsonl');
         }
 
-        return $outcomeId;
+        return new LoggedOutcome($outcomeId, 0, 1, 0);
     }
 
     private function assertSelectedFeedbackIsExplicit(mixed $selected, mixed $helpful, mixed $irrelevant, mixed $harmful): void
@@ -202,7 +208,7 @@ final class OutcomeLogger
     }
 
     /** @param array<string, mixed> $data */
-    private function logEventDraft(string $root, string $draftPath, array $data, string $actor, string $commit): string
+    private function logEventDraft(string $root, string $draftPath, array $data, string $actor, string $commit): LoggedOutcome
     {
         $taskId = $this->requiredString($data, 'task_id', $draftPath);
         $compilationId = $this->requiredString($data, 'compilation_id', $draftPath);
@@ -215,7 +221,7 @@ final class OutcomeLogger
         $selected = [];
         foreach ($evaluatedGuidance as $eventDraft) {
             if (!isset($knownTypes[$eventDraft->guidanceId])) {
-                throw new RuntimeException(sprintf("referenced guidance '%s' does not exist in learning repository", $eventDraft->guidanceId));
+                throw $this->unknownGuidance($root, $eventDraft->guidanceId);
             }
             if ($knownTypes[$eventDraft->guidanceId] !== $eventDraft->guidanceType) {
                 throw new RuntimeException(sprintf("guidance '%s' type mismatch in outcome draft", $eventDraft->guidanceId));
@@ -326,9 +332,23 @@ final class OutcomeLogger
             );
         }
 
-        $this->eventHistoryWriter->append($root, $selectionEvents, $outcomeEvents, $operatingPromptEvents);
+        $logged = new LoggedOutcome($compilationId, count($selectionEvents), count($outcomeEvents), count($operatingPromptEvents));
+        // The writer creates `history/`, and an empty draft needs none.
+        if (!$logged->isEmpty()) {
+            $this->eventHistoryWriter->append($root, $selectionEvents, $outcomeEvents, $operatingPromptEvents);
+        }
 
-        return $compilationId;
+        return $logged;
+    }
+
+    private function unknownGuidance(string $root, string $id): RuntimeException
+    {
+        $unreadable = $this->repository->unreadableGuidanceFiles($root);
+
+        return new RuntimeException(
+            sprintf("referenced guidance '%s' does not exist in learning repository", $id)
+            . ($unreadable === [] ? '' : '; not a readable JSON object: ' . implode(', ', $unreadable)),
+        );
     }
 
     /** @return array<string, GuidanceType> */

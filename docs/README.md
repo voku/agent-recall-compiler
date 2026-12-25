@@ -15,7 +15,8 @@ The README explains what `agent-recall-compiler` is and how to start using it. T
 
 Use the existing examples and shipped skills instead of embedding another long Recall policy into every task:
 
-- [`examples/agent-learning/config.json`](../examples/agent-learning/config.json) — starter Learning-root configuration for Recall-related policy.
+- [`examples/agent-learning/config.json`](../examples/agent-learning/config.json) — starter Learning root: its configuration and one approved rule.
+- [`examples/end-to-end/`](../examples/end-to-end/) — a task brief that selects this rule, and the completed outcome draft. Run it with `compile --root agent-learning --task-brief end-to-end/task-brief.json --output-dir out` from a copy of `examples/`.
 - [`examples/agents/skills/project-agent-recall/SKILL.md`](../examples/agents/skills/project-agent-recall/SKILL.md) — optional repository-local Recall wrapper.
 - [`resources/skills/agent-recall-consumer/SKILL.md`](../resources/skills/agent-recall-consumer/SKILL.md) — package-neutral consumer contract.
 - [`resources/skills/agent-recall-compiler-maintainer/SKILL.md`](../resources/skills/agent-recall-compiler-maintainer/SKILL.md) — maintainer workflow for this package.

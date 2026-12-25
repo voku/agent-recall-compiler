@@ -8,6 +8,7 @@ use PHPUnit\Framework\Attributes\DataProvider;
 use PHPUnit\Framework\TestCase;
 use RecursiveDirectoryIterator;
 use RecursiveIteratorIterator;
+use RuntimeException;
 use voku\AgentRecallCompiler\Review\BlindSpotFinding;
 use InvalidArgumentException;
 use voku\AgentRecallCompiler\Review\BlindSpotReviewer;
@@ -132,6 +133,32 @@ final class ReviewTest extends TestCase
 
         self::assertStringContainsString('LATEST_DECISION_MARKER', $prompt);
         self::assertStringContainsString('[middle truncated]', $prompt);
+    }
+
+    public function testNoReviewIsWrittenFromTheOutputOfAnotherTask(): void
+    {
+        $this->write('.agent-recall/current/meta.json', '{"task_id":"ABC-1","task_files":[]}');
+        $this->write('.agent-recall/current/system.reviewer.md', 'Briefing of ABC-1');
+        $directory = $this->root . '/.agent-recall/current';
+        $expected = 'The compiled output in ' . $directory . ' is for task ABC-1, not for ABC-12.';
+
+        foreach ([
+            static fn (string $root) => (new ReviewAuditPreparer($root))->prepare('ABC-12', '.agent-recall/current'),
+            static fn (string $root) => (new ReviewAuditPreparer($root))->prepare('ABC-12', $directory),
+            static fn (string $root) => (new BlindSpotReviewer($root))->review('ABC-12', '.agent-recall/current'),
+            static fn (string $root) => (new ReviewPromptBuilder($root))->buildCodeReviewPrompt('ABC-12', '.agent-recall/current'),
+        ] as $number => $review) {
+            try {
+                $review($this->root);
+                self::fail('Review ' . $number . ' used the output of another task.');
+            } catch (RuntimeException $exception) {
+                self::assertStringStartsWith($expected, $exception->getMessage());
+            }
+        }
+        self::assertDirectoryDoesNotExist($directory . '/reviews');
+
+        $this->write('.agent-recall/current/meta.json', '{"task_files":[]}');
+        self::assertStringContainsString('Briefing of ABC-1', (new ReviewPromptBuilder($this->root))->buildCodeReviewPrompt('ABC-12', '.agent-recall/current'), 'Old output does not name its task.');
     }
 
     public function testReviewCliHelpAndCodeCommand(): void

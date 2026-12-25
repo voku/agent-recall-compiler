@@ -62,9 +62,9 @@ final class RecallPromptBuilder
             $md[] = "## Declared Task Scope";
             $md[] = "These entries come from the task/Contract input. They are scope metadata, not evidence that a path exists. For an approved governed Contract, Recall is reporting the owner's approved scope rather than granting new authority.";
             foreach ($task->files as $file) {
-                $md[] = "- File/path: `" . $file . "`";
+                $md[] = (in_array($file, $task->scopes, true) ? '- File/path and scope: `' : '- File/path: `') . $file . '`';
             }
-            foreach ($task->scopes as $scope) {
+            foreach (array_diff($task->scopes, $task->files) as $scope) {
                 $md[] = "- Scope: `" . $scope . "`";
             }
             $md[] = "";

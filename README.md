@@ -27,7 +27,7 @@ Requires PHP `^8.3`.
 composer require --dev voku/agent-recall-compiler
 ```
 
-Compile a briefing from inside your repository. By default Recall reads the learning root at `.agent-loop/learning` and writes to `.agent-loop/recall/<task-id>/`; an empty or missing learning root is valid.
+Compile a briefing from inside your repository. By default Recall reads the learning root at `.agent-loop/learning`, or the one that `paths.learning_root` in `.agent-loop/init.json` names, and writes to `.agent-loop/recall/<task-id>/`. An empty or missing learning root is valid.
 
 ```bash
 vendor/bin/agent-recall-compiler compile \
@@ -41,15 +41,12 @@ vendor/bin/agent-recall-compiler compile \
 Briefing compiled successfully under: /path/to/project/.agent-loop/recall/DEMO-1/
 - compilation ID: compilation.DEMO-1.<timestamp>.<suffix>
 - system.md (selected guidance: 0, selected constraints: 0)
+- no guidance was read: the learning root .agent-loop/learning does not exist
 - system.reviewer.md (reviewer rendering of the same compilation)
 - recall.bundle.json (canonical, replayable)
 - facts.json and selection-report.json
 - validation-plan.md
-- recall-log.draft.json
-After implementation and validation, complete the draft and log it:
-  vendor/bin/agent-recall-compiler log-outcome --draft /path/to/project/.agent-loop/recall/DEMO-1/recall-log.draft.json --by <actor> --commit <sha>
-  <actor>: who did the work (agent or human name)
-  <sha>: the commit the outcome describes, or working-tree
+- recall-log.draft.json (nothing to log)
 ```
 
 Hand `system.md` and `validation-plan.md` to the coding agent. `system.reviewer.md` is a shorter rendering of the same compilation for a reader that judges the finished change; see [Reviewer briefing](docs/cli-reference.md#reviewer-briefing). The builder briefing opens like this:
@@ -62,7 +59,7 @@ Hand `system.md` and `validation-plan.md` to the coding agent. `system.reviewer.
 Label every material conclusion honestly: **VERIFIED** (direct reproducible evidence), **INFERRED** ...
 ```
 
-Before close-out, complete the generated outcome draft and record it:
+When guidance from the learning root or an operating prompt applies, `compile` ends with the command that records its outcome. Complete the generated draft before close-out and log it:
 
 ```bash
 vendor/bin/agent-recall-compiler log-outcome \
@@ -74,7 +71,7 @@ vendor/bin/agent-recall-compiler log-outcome \
 
 The draft starts with no outcome rows. Add a row only for selected guidance that actually changed, confirmed, or misled the work; unjudged selections are neutral and still recorded as selection events.
 
-Next steps: pass `--root` for a learning root elsewhere (for example `--root infra/doc/agent-learning`) and use the same value for `compile` and `log-outcome`, add `--target "App\\Service\\UserService::save" --map-index .agent-map/php-symbols.json` for exact agent-map context, or generate review artifacts with `review blindspots <task-id> --output-dir .agent-loop/recall/<task-id>` (the `review` commands default to `.agent-recall/current`). Run `vendor/bin/agent-recall-compiler help` for every command and option.
+Next steps: for a learning root elsewhere, set `paths.learning_root` in `.agent-loop/init.json`, or pass the same `--root` (for example `--root infra/doc/agent-learning`) to `compile`, `log-outcome` and `review`, add `--target "App\\Service\\UserService::save" --map-index .agent-map/php-symbols.json` for exact agent-map context, or generate review artifacts with `review blindspots <task-id>` (it reads `.agent-loop/recall/<task-id>`, where `compile` writes by default; pass the same `--output-dir` to both for another place). Run `vendor/bin/agent-recall-compiler help` for every command and option.
 
 ## How it works
 

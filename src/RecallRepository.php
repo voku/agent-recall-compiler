@@ -55,9 +55,9 @@ final class RecallRepository
             }
 
             foreach ($files as $file) {
-                $item = $this->parseGuidanceFile($file, $dir);
-                if ($item !== null) {
-                    $guidance[] = $item;
+                $data = $this->guidanceData($file);
+                if ($data !== null) {
+                    $guidance[] = $this->parseGuidance($data, $file, $dir);
                 }
             }
         }
@@ -103,16 +103,8 @@ final class RecallRepository
 
         $retirements = [];
         foreach ($files as $file) {
-            $content = file_get_contents($file);
-            if ($content === false) {
-                continue;
-            }
-            try {
-                $data = json_decode($content, true, 512, JSON_THROW_ON_ERROR);
-            } catch (\JsonException) {
-                continue;
-            }
-            if (!is_array($data)) {
+            $data = $this->guidanceData($file);
+            if ($data === null) {
                 continue;
             }
 
@@ -339,21 +331,39 @@ final class RecallRepository
         return rtrim(str_replace('\\', '/', $root . '/' . $path), '/');
     }
 
-    private function parseGuidanceFile(string $file, string $status): ?RecallGuidance
+    /**
+     * The approved, applied and retired proposal files that `loadActiveGuidance()` and `loadRetiredProposals()` skip,
+     * because they cannot be read or are not a JSON object.
+     *
+     * @return list<string>
+     */
+    public function unreadableGuidanceFiles(string $root): array
     {
-        $content = file_get_contents($file);
-        if ($content === false) {
-            return null;
-        }
-        try {
-            $data = json_decode($content, true, 512, JSON_THROW_ON_ERROR);
-        } catch (\JsonException) {
-            return null;
-        }
-        if (!is_array($data)) {
-            return null;
+        $unreadable = [];
+        foreach (['approved', 'applied', 'retired'] as $directory) {
+            foreach (glob($root . '/proposals/' . $directory . '/*.json') ?: [] as $file) {
+                if ($this->guidanceData($file) === null) {
+                    $unreadable[] = $file;
+                }
+            }
         }
 
+        return $unreadable;
+    }
+
+    /** @return array<mixed>|null */
+    private function guidanceData(string $file): ?array
+    {
+        $content = file_get_contents($file);
+        $data = $content === false ? null : json_decode($content, true);
+
+        // Decoded to an array, a list cannot be told from an object.
+        return is_array($data) && str_starts_with(ltrim((string) $content), '{') ? $data : null;
+    }
+
+    /** @param array<mixed> $data */
+    private function parseGuidance(array $data, string $file, string $status): RecallGuidance
+    {
         if (isset($data['schema_version']) && $data['schema_version'] !== '1.0') {
             throw new RuntimeException("unsupported guidance schema version in file " . $file . ": " . $data['schema_version']);
         }

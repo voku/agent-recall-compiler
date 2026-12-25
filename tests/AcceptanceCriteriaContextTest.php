@@ -181,6 +181,16 @@ final class AcceptanceCriteriaContextTest extends TestCase
         self::assertStringContainsString('reporting the owner\'s approved scope rather than granting new authority', $prompt);
     }
 
+    public function testSystemPromptNamesAPathThatIsFileAndScopeOnce(): void
+    {
+        $task = new TaskBrief(id: 'TASK-SCOPE-2', description: 'Greet.', files: ['src/A.php', 'src/B.php'], scopes: ['src/A.php', 'docs/']);
+
+        $prompt = (new RecallPromptBuilder())->buildSystemMd($task, '', new RecallResult([], [], []));
+
+        self::assertStringContainsString("- File/path and scope: `src/A.php`\n- File/path: `src/B.php`\n- Scope: `docs/`\n", $prompt);
+        self::assertSame(1, substr_count($prompt, '`src/A.php`'));
+    }
+
     /** @param array<string, mixed> $data */
     private function writeJson(string $path, array $data): void
     {

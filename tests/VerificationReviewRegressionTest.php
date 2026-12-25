@@ -4,6 +4,7 @@ declare(strict_types=1);
 
 namespace voku\AgentRecallCompiler\Tests;
 
+use PHPUnit\Framework\Attributes\DataProvider;
 use PHPUnit\Framework\TestCase;
 use RecursiveDirectoryIterator;
 use RecursiveIteratorIterator;
@@ -22,7 +23,9 @@ use voku\AgentMap\Index\SymbolEntry;
 use voku\AgentRecallCompiler\Cli;
 use voku\AgentRecallCompiler\RecallResult;
 use voku\AgentRecallCompiler\TaskBrief;
+use voku\AgentRecallCompiler\Verification\CompiledVerificationPlan;
 use voku\AgentRecallCompiler\Verification\EvidenceChecklistGenerator;
+use voku\AgentRecallCompiler\Verification\KnowledgeProbe;
 use voku\AgentRecallCompiler\Verification\VerificationContextLoader;
 use voku\AgentRecallCompiler\Verification\VerificationPlanCompiler;
 
@@ -206,6 +209,109 @@ final class VerificationReviewRegressionTest extends TestCase
         );
         self::assertNotContains('method:Demo\\Controller\\Caller4::submit', $acceptedAnswers);
         self::assertLessThanOrEqual(5, count($compiled->plan->knowledgeProbes));
+    }
+
+    /** A grader needs one complete answer, so two calls on one line must not become two questions with the same text. */
+    public function testCallsAtTheSameLocationBecomeOneQuestionThatAsksForAllOfThem(): void
+    {
+        $caller = 'method:Demo\\Controller\\Caller1::submit';
+        $compiled = $this->compileWithCallsOfCaller1([
+            RelationEntry::create($caller, 'calls', ['method:Demo\\Repository\\UserRepository::persist'], 'src/Controller/Caller1.php', 3, 3, 'phpstan_resolved'),
+            RelationEntry::create($caller, 'calls', ['method:Demo\\Repository\\UserRepository::persist'], 'src/Controller/Caller1.php', 3, 3, 'confirmed'),
+        ]);
+
+        $calls = $this->outgoingCallProbes($compiled);
+        self::assertCount(1, $calls);
+        self::assertSame(
+            'Which canonical method is called by `' . $caller . '` at src/Controller/Caller1.php:3-3? There are 2. Name all of them.',
+            $calls[0]->question,
+        );
+        self::assertCount(3, $calls[0]->evidenceIds);
+        $answer = $compiled->key->probes[$calls[0]->id];
+        self::assertSame(
+            ['method:Demo\\Repository\\UserRepository::persist, method:Demo\\Service\\UserService::save'],
+            $answer->acceptedAnswers,
+        );
+        self::assertSame($calls[0]->evidenceIds, $answer->evidenceIds);
+    }
+
+    /** @param non-empty-list<string> $targets */
+    #[DataProvider('callsThatCannotBeVerified')]
+    public function testNoQuestionIsAskedWhereACompleteAnswerCannotBeGraded(array $targets, string $resolution): void
+    {
+        $compiled = $this->compileWithCallsOfCaller1([
+            RelationEntry::create('method:Demo\\Controller\\Caller1::submit', 'calls', $targets, 'src/Controller/Caller1.php', 3, 3, $resolution),
+        ]);
+
+        self::assertSame([], $this->outgoingCallProbes($compiled));
+        $omitted = array_values(array_filter(
+            $compiled->plan->omittedProbeCandidates,
+            static fn (array $candidate): bool => $candidate['kind'] === 'outgoing_call',
+        ));
+        self::assertCount(1, $omitted);
+        self::assertSame('src/Controller/Caller1.php:3-3', $omitted[0]['source_ref']);
+        self::assertSame('another method called at this place cannot be verified', $omitted[0]['reason']);
+    }
+
+    /** @return iterable<string, array{non-empty-list<string>, string}> */
+    public static function callsThatCannotBeVerified(): iterable
+    {
+        yield 'method that the map does not declare' => [['method:ArrayObject::count'], 'phpstan_resolved'];
+        yield 'method of an unknown object' => [['unresolved:calls'], 'dynamic'];
+        yield 'one of several methods' => [['method:Demo\\Repository\\UserRepository::persist', 'method:Demo\\Service\\UserService::save'], 'multiple_targets'];
+    }
+
+    public function testAFunctionCallAtTheSamePlaceDoesNotRemoveTheQuestion(): void
+    {
+        $compiled = $this->compileWithCallsOfCaller1([
+            RelationEntry::create('method:Demo\\Controller\\Caller1::submit', 'calls', ['function:sprintf'], 'src/Controller/Caller1.php', 3, 3, 'phpstan_resolved'),
+        ]);
+
+        $calls = $this->outgoingCallProbes($compiled);
+        self::assertCount(1, $calls);
+        self::assertStringEndsWith('3-3?', $calls[0]->question);
+    }
+
+    public function testAQuestionLeavesOutTheConstructorCalledAtTheSamePlace(): void
+    {
+        $compiled = $this->compileWithCallsOfCaller1([
+            RelationEntry::create('method:Demo\\Controller\\Caller1::submit', 'instantiates', ['class:Demo\\Service\\UserService'], 'src/Controller/Caller1.php', 3, 3, 'phpstan_resolved'),
+        ]);
+
+        $calls = $this->outgoingCallProbes($compiled);
+        self::assertCount(1, $calls);
+        self::assertStringEndsWith('3-3? Leave out constructors that `new` calls.', $calls[0]->question);
+    }
+
+    /** @param list<RelationEntry> $relations */
+    private function compileWithCallsOfCaller1(array $relations): CompiledVerificationPlan
+    {
+        $map = $this->map();
+        $map = new AgentMapIndex(
+            schemaVersion: $map->schemaVersion,
+            root: $map->root,
+            backend: $map->backend,
+            files: $map->files,
+            relations: [...$map->relations, ...$relations],
+            diagnostics: $map->diagnostics,
+            fingerprint: $map->fingerprint,
+        );
+        $target = 'Demo\\Controller\\Caller1::submit';
+
+        return (new VerificationPlanCompiler($map))->compile(
+            new TaskBrief(id: 'EDIT-NESTED', description: 'Several calls on one line.', files: [], targets: [$target]),
+            (new EditContextPlanner())->plan($map, $target),
+            new RecallResult([], [], []),
+        );
+    }
+
+    /** @return list<KnowledgeProbe> */
+    private function outgoingCallProbes(CompiledVerificationPlan $compiled): array
+    {
+        return array_values(array_filter(
+            $compiled->plan->knowledgeProbes,
+            static fn (KnowledgeProbe $probe): bool => $probe->kind === 'outgoing_call',
+        ));
     }
 
     private function writeSources(): void

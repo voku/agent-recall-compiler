@@ -12,7 +12,7 @@ use voku\AgentRecallCompiler\TaskBrief;
 /** Generates bounded, deterministic questions and a separate verifier answer set. */
 final readonly class KnowledgeProbeGenerator
 {
-    public const GENERATOR_VERSION = '1';
+    public const GENERATOR_VERSION = '2';
 
     private const MAX_PROBES = 5;
 
@@ -123,12 +123,25 @@ final readonly class KnowledgeProbeGenerator
             );
         }
 
+        // A place where some called method cannot be verified has no question that a complete answer would pass.
+        /** @var array<string, true> $unverifiablePlaces */
+        $unverifiablePlaces = [];
+        /** @var array<string, true> $placesWithNew */
+        $placesWithNew = [];
+        foreach ($map->outgoing($targetId, 'instantiates') as $relation) {
+            $placesWithNew[$this->sourceRef($relation)] = true;
+        }
         foreach ($map->outgoing($targetId, 'calls') as $relation) {
-            if (!$this->isEligibleRelation($relation)) {
-                continue;
-            }
+            $place = $this->sourceRef($relation);
             foreach ($relation->targetIds as $calledId) {
-                if (!$this->isEligibleMethodId($map, $calledId)) {
+                if (str_starts_with($calledId, 'unresolved:')) {
+                    $unverifiablePlaces[$place] = true;
+                }
+                if (!$this->isCanonicalMethodId($calledId)) {
+                    continue;
+                }
+                if (!$this->isEligibleRelation($relation) || !$this->isEligibleMethodId($map, $calledId)) {
+                    $unverifiablePlaces[$place] = true;
                     continue;
                 }
                 $candidates[] = $this->relationCandidate(
@@ -137,13 +150,24 @@ final readonly class KnowledgeProbeGenerator
                     priority: 60,
                     kind: 'outgoing_call',
                     targetId: $targetId,
-                    question: sprintf('Which canonical method is called by `%s` at %s?', $targetId, $this->sourceRef($relation)),
+                    question: sprintf('Which canonical method is called by `%s` at %s?', $targetId, $place)
+                        . (isset($placesWithNew[$place]) ? ' Leave out constructors that `new` calls.' : ''),
                     acceptedAnswer: $calledId,
                 );
             }
         }
 
-        $candidates = $this->deduplicate($candidates);
+        /** @var list<ProbeCandidate> $unverifiable */
+        $unverifiable = [];
+        $verifiable = [];
+        foreach ($this->mergeSameQuestions($candidates) as $candidate) {
+            if ($candidate->kind === 'outgoing_call' && isset($unverifiablePlaces[$this->candidateSourceRef($candidate)])) {
+                $unverifiable[] = $candidate;
+            } else {
+                $verifiable[] = $candidate;
+            }
+        }
+        $candidates = $verifiable;
         usort($candidates, static function (ProbeCandidate $left, ProbeCandidate $right): int {
             $leftSourceRef = $left->provenance['source_ref'] ?? '';
             $rightSourceRef = $right->provenance['source_ref'] ?? '';
@@ -192,14 +216,18 @@ final readonly class KnowledgeProbeGenerator
 
         /** @var list<array{kind: string, evidence_ids: non-empty-list<string>, source_ref: string, reason: string}> $omittedCandidates */
         $omittedCandidates = [];
-        foreach ($omitted as $candidate) {
-            $sourceRef = $candidate->provenance['source_ref'] ?? 'unknown';
-            $omittedCandidates[] = [
-                'kind' => $candidate->kind,
-                'evidence_ids' => $candidate->evidenceIds,
-                'source_ref' => is_string($sourceRef) ? $sourceRef : 'unknown',
-                'reason' => 'maximum probe count reached',
-            ];
+        foreach ([
+            'maximum probe count reached' => $omitted,
+            'another method called at this place cannot be verified' => $unverifiable,
+        ] as $reason => $omittedForReason) {
+            foreach ($omittedForReason as $candidate) {
+                $omittedCandidates[] = [
+                    'kind' => $candidate->kind,
+                    'evidence_ids' => $candidate->evidenceIds,
+                    'source_ref' => $this->candidateSourceRef($candidate),
+                    'reason' => $reason,
+                ];
+            }
         }
 
         return new GeneratedKnowledgeProbes(
@@ -209,6 +237,13 @@ final readonly class KnowledgeProbeGenerator
             seedSha256: $seedSha256,
             generatorVersion: self::GENERATOR_VERSION,
         );
+    }
+
+    private function candidateSourceRef(ProbeCandidate $candidate): string
+    {
+        $sourceRef = $candidate->provenance['source_ref'] ?? 'unknown';
+
+        return is_string($sourceRef) ? $sourceRef : 'unknown';
     }
 
     private function relationCandidate(
@@ -313,18 +348,59 @@ final readonly class KnowledgeProbeGenerator
     }
 
     /**
+     * A question names a place, and one line can hold several calls. Asked once per call, the same text would have
+     * different answers, and a complete answer would match none of them.
+     *
      * @param list<ProbeCandidate> $candidates
      * @return list<ProbeCandidate>
      */
-    private function deduplicate(array $candidates): array
+    private function mergeSameQuestions(array $candidates): array
     {
-        /** @var array<string, ProbeCandidate> $unique */
-        $unique = [];
+        /** @var array<string, non-empty-list<ProbeCandidate>> $byQuestion */
+        $byQuestion = [];
         foreach ($candidates as $candidate) {
-            $unique[$candidate->identity()] = $candidate;
+            $byQuestion[$candidate->question][] = $candidate;
         }
 
-        return array_values($unique);
+        return array_map($this->merge(...), array_values($byQuestion));
+    }
+
+    /** @param non-empty-list<ProbeCandidate> $candidates */
+    private function merge(array $candidates): ProbeCandidate
+    {
+        $first = $candidates[0];
+        if (count($candidates) === 1) {
+            return $first;
+        }
+
+        $answers = $this->sortedUniqueNonEmpty(array_merge(...array_map(
+            static fn (ProbeCandidate $candidate): array => $candidate->acceptedAnswers,
+            $candidates,
+        )));
+        $states = $this->sortedUniqueNonEmpty(array_merge(...array_map(
+            static fn (ProbeCandidate $candidate): array => $candidate->reconciliationStates,
+            $candidates,
+        )));
+
+        return new ProbeCandidate(
+            priority: $first->priority,
+            kind: $first->kind,
+            target: $first->target,
+            question: $first->question . (count($answers) === 1 ? '' : sprintf(' There are %d. Name all of them.', count($answers))),
+            answerFormat: $first->answerFormat,
+            // One accepted answer is one complete answer, so it names every method.
+            acceptedAnswers: [implode(', ', $answers)],
+            evidenceIds: $this->sortedUniqueNonEmpty(array_merge(...array_map(
+                static fn (ProbeCandidate $candidate): array => $candidate->evidenceIds,
+                $candidates,
+            ))),
+            reconciliationStates: $states,
+            sourceHashes: $this->sortedUnique(array_merge(...array_map(
+                static fn (ProbeCandidate $candidate): array => $candidate->sourceHashes,
+                $candidates,
+            ))),
+            provenance: ['resolution' => implode(', ', $states)] + $first->provenance,
+        );
     }
 
     /**

@@ -18,7 +18,7 @@ final readonly class RecallRootResolver
     {
         $root = $this->pathResolver->resolve($explicitRoot);
         $activeConstraintsDir = 'constraints/active';
-        $projectRoot = $this->defaultProjectRoot($root);
+        $projectRoot = null;
         $configPath = $root . '/config.json';
 
         if (is_file($configPath)) {
@@ -47,7 +47,43 @@ final readonly class RecallRootResolver
             }
         }
 
-        return new RecallRootConfig($root, $activeConstraintsDir, $projectRoot);
+        return new RecallRootConfig(
+            $root,
+            $activeConstraintsDir,
+            // Only a learning root that does not name its project depends on the configuration of the directories around.
+            $projectRoot ?? $this->projectDirectory($root, $explicitRoot) ?? $this->normalize($root),
+        );
+    }
+
+    /**
+     * The directory of the project that uses a resolved learning root, whatever `project_root` its config.json names.
+     *
+     * Several projects may share a learning root or link to it. So a project that the caller names comes first, then the
+     * place of the learning root that the caller names, then the working directory, and then the learning root itself.
+     */
+    public function projectDirectory(string $root, ?string $explicitRoot = null): ?string
+    {
+        if ($explicitRoot !== null && trim($explicitRoot) !== '') {
+            $named = realpath($explicitRoot);
+            if ($named !== false && $this->normalize($named) !== $this->normalize($root)) {
+                return $this->normalize($named);
+            }
+            // The path itself, because the learning root may be a link that leads elsewhere.
+            $parent = realpath(dirname($explicitRoot));
+            $project = $parent === false ? null : $this->projectAtDefaultPlace($parent . '/' . basename($explicitRoot));
+            if ($project !== null) {
+                return $project;
+            }
+        }
+
+        return $this->pathResolver->projectOf($root, ['.', $root]) ?? $this->projectAtDefaultPlace($root);
+    }
+
+    private function projectAtDefaultPlace(string $root): ?string
+    {
+        $project = $this->defaultProjectRoot($root);
+
+        return $project === $this->normalize($root) ? null : $project;
     }
 
     private function defaultProjectRoot(string $root): string

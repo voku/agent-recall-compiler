@@ -27,66 +27,70 @@ final readonly class RecallCompiler
         return $this->readResult($request->outputDirectory);
     }
 
-    /** @return list<string> */
+    /**
+     * One token per option: a task text may start with `--`.
+     *
+     * @return list<string>
+     */
     private function tokens(CompileRequest $request): array
     {
         $tokens = [
-            '--root', $request->learningRoot,
-            '--output-dir', $request->outputDirectory,
-            '--map-search-limit', (string) $request->mapSearchLimit,
+            '--root=' . $request->learningRoot,
+            '--output-dir=' . $request->outputDirectory,
+            '--map-search-limit=' . $request->mapSearchLimit,
         ];
 
         if ($request->taskBrief !== null) {
-            array_push($tokens, '--task-brief', $request->taskBrief);
+            $tokens[] = '--task-brief=' . $request->taskBrief;
         } else {
             $inlineTask = $request->inlineTask;
             if (!$inlineTask instanceof InlineCompileTask) {
                 throw new LogicException('CompileRequest must contain a validated task input.');
             }
 
-            array_push($tokens, '--task', $inlineTask->taskId);
+            $tokens[] = '--task=' . $inlineTask->taskId;
             if ($inlineTask->description !== '') {
-                array_push($tokens, '--description', $inlineTask->description);
+                $tokens[] = '--description=' . $inlineTask->description;
             }
             foreach ($inlineTask->targets as $target) {
-                array_push($tokens, '--target', $target);
+                $tokens[] = '--target=' . $target;
             }
         }
 
         if ($request->compilationId !== null) {
-            array_push($tokens, '--compilation-id', $request->compilationId);
+            $tokens[] = '--compilation-id=' . $request->compilationId;
         }
         if ($request->feedback !== null) {
-            array_push($tokens, '--feedback', $request->feedback);
+            $tokens[] = '--feedback=' . $request->feedback;
         }
         if ($request->kanbanContextProjection !== null) {
-            array_push($tokens, '--kanban-context', CanonicalJson::encode($request->kanbanContextProjection->toArray()));
+            $tokens[] = '--kanban-context=' . CanonicalJson::encode($request->kanbanContextProjection->toArray());
         } elseif ($request->kanbanContext !== null) {
-            array_push($tokens, '--kanban-context', $request->kanbanContext);
+            $tokens[] = '--kanban-context=' . $request->kanbanContext;
         }
         if ($request->mapIndex !== null) {
-            array_push($tokens, '--map-index', $request->mapIndex);
+            $tokens[] = '--map-index=' . $request->mapIndex;
         }
         if ($request->itpSourceHints !== null) {
-            array_push($tokens, '--itp-source-hints', $request->itpSourceHints);
+            $tokens[] = '--itp-source-hints=' . $request->itpSourceHints;
         }
         if ($request->mapRoot !== null) {
-            array_push($tokens, '--map-root', $request->mapRoot);
+            $tokens[] = '--map-root=' . $request->mapRoot;
         }
         if ($request->mapSearchIndex !== null) {
-            array_push($tokens, '--map-search-index', $request->mapSearchIndex);
+            $tokens[] = '--map-search-index=' . $request->mapSearchIndex;
         }
         foreach ($request->operatingPrompts as $operatingPrompt) {
-            array_push($tokens, '--operating-prompt', CanonicalJson::encode($operatingPrompt->toArray()));
+            $tokens[] = '--operating-prompt=' . CanonicalJson::encode($operatingPrompt->toArray());
         }
         foreach ($request->operatingPromptManifests as $manifest) {
-            array_push($tokens, '--operating-prompt-manifest', $manifest);
+            $tokens[] = '--operating-prompt-manifest=' . $manifest;
         }
         foreach ($request->documentManifests as $manifest) {
-            array_push($tokens, '--document-manifest', $manifest);
+            $tokens[] = '--document-manifest=' . $manifest;
         }
         foreach ($request->editFocus as $focus) {
-            array_push($tokens, '--edit-focus', $focus);
+            $tokens[] = '--edit-focus=' . $focus;
         }
 
         return $tokens;

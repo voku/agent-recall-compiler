@@ -12,16 +12,35 @@ final class LogOutcomeCommand
     public function __construct(
         private readonly RecallRootResolver $rootResolver = new RecallRootResolver(),
         private readonly OutcomeLogger $outcomeLogger = new OutcomeLogger(),
-        private readonly OptionParser $optionParser = new OptionParser(),
     ) {}
+
+    public static function optionParser(): OptionParser
+    {
+        // The draft may also be given as the only argument.
+        return new OptionParser('log-outcome', [
+            new CommandOption('root', 'PATH', 'Learning root, or the project that has one (default: found from <cwd> upwards).'),
+            new CommandOption('draft', 'PATH', 'Outcome draft file path.'),
+            new CommandOption('by', 'ACTOR', 'Actor name.'),
+            new CommandOption('commit', 'HASH', 'Commit hash or reference, or working-tree.'),
+        ], maxArguments: 1);
+    }
 
     /** @param list<string> $tokens */
     public function run(array $tokens): int
     {
-        $parsed = $this->optionParser->parse($tokens);
+        $parsed = self::optionParser()->parse($tokens);
         $root = $this->rootResolver->resolve($parsed->stringOption('root'))->root;
 
-        $draft = $parsed->stringOption('draft') ?? $parsed->arguments[0] ?? null;
+        $draftOption = $parsed->stringOption('draft');
+        $draftArgument = $parsed->arguments[0] ?? null;
+        if ($draftOption !== null && $draftArgument !== null) {
+            throw new \InvalidArgumentException(sprintf(
+                'log-outcome takes one draft, but got --draft %s and the argument "%s".',
+                $draftOption,
+                $draftArgument,
+            ));
+        }
+        $draft = $draftOption ?? $draftArgument;
         if ($draft === null || trim($draft) === '') {
             throw new \InvalidArgumentException('log-outcome requires --draft or draft path argument');
         }
@@ -36,8 +55,16 @@ final class LogOutcomeCommand
             throw new \InvalidArgumentException('log-outcome requires --commit option');
         }
 
-        $outcomeId = $this->outcomeLogger->log($root, $draft, $actor, $commit);
-        fwrite(\STDOUT, sprintf("Logged outcome successfully: %s\n", $outcomeId));
+        $logged = $this->outcomeLogger->record($root, $draft, $actor, $commit);
+        fwrite(\STDOUT, $logged->isEmpty()
+            ? sprintf("Nothing to log for %s: the draft names no guidance and no operating prompt.\n", $logged->id)
+            : sprintf(
+                "Logged outcome successfully: %s\n- evaluated guidance: %d, guidance outcomes: %d, operating-prompt outcomes: %d\n",
+                $logged->id,
+                $logged->evaluatedGuidance,
+                $logged->guidanceOutcomes,
+                $logged->operatingPromptOutcomes,
+            ));
 
         return 0;
     }

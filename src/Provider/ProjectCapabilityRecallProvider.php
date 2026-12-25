@@ -57,7 +57,8 @@ final readonly class ProjectCapabilityRecallProvider implements RecallProvider
         $workflows = $this->workflowFiles($root);
 
         $payload = [
-            'project_root' => $root,
+            // Sources are named relative to the project root; its directory is not part of the evidence.
+            'project_root' => '.',
             'language' => $composer === null ? null : 'php',
             'package_manager' => $composer === null ? null : 'composer',
             'runtime_constraint' => $this->composerPhpConstraint($composer),
@@ -85,7 +86,7 @@ final readonly class ProjectCapabilityRecallProvider implements RecallProvider
                 'project.capabilities',
                 'project_capabilities',
                 'project_metadata',
-                $composer === null ? $root : $composerPath,
+                $composer === null ? '.' : 'composer.json',
                 ['/'],
                 $payload,
                 'project.capabilities',

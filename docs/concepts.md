@@ -100,14 +100,14 @@ Recall combines explicit task scope with bounded providers such as approved guid
 For exact targets, `agent-map` can derive primary source, contracts, direct change candidates, verification files, dependencies, type definitions, blind spots, and omissions without asking a model to rediscover the repository.
 
 ```bash
+vendor/bin/agent-map build --paths=src
+
 vendor/bin/agent-recall-compiler compile \
-  --root infra/doc/agent-learning \
   --task "PROJECT-367" \
   --description "Reject inactive users before persistence" \
   --target "App\\Service\\UserService::save" \
   --map-index ".agent-map/php-symbols.json" \
-  --map-root "$PWD" \
-  --output-dir ".agent-recall/current"
+  --map-root "$PWD"
 ```
 
 Dependencies and type definitions are context-only by default. Being shown to the agent does not automatically widen edit scope.
@@ -205,11 +205,9 @@ See [LearningNote precedents](learning-note-precedents.md).
 Recall can generate deterministic blind-spot reports and review prompts:
 
 ```bash
-vendor/bin/agent-recall-compiler review blindspots PROJECT-367 \
-  --output-dir ".agent-recall/current"
+vendor/bin/agent-recall-compiler review blindspots PROJECT-367
 
-vendor/bin/agent-recall-compiler review code PROJECT-367 \
-  --output-dir ".agent-recall/current"
+vendor/bin/agent-recall-compiler review code PROJECT-367
 ```
 
 The blind-spot path is repo-first and falsification-oriented: material concerns should identify evidence, epistemic status, a failure chain, the earliest observable signal, and the smallest discriminating probe. A clean/no-change result is valid; review does not have a finding quota.
