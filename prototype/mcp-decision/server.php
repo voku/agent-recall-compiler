@@ -95,8 +95,8 @@ function tool(): array
     ];
 }
 
-/** Asks the human and waits. Other requests, such as ping, are answered meanwhile. */
-function ask(array $example, int $number, int|string $callId): array
+/** Asks the human and waits. Other requests, such as ping, are answered meanwhile. Null: the call was cancelled. */
+function ask(array $example, int $number, int|string $callId): ?array
 {
     $choices = [];
     foreach ($example['choices'] as $value => $title) {
@@ -139,7 +139,7 @@ function ask(array $example, int $number, int|string $callId): array
             };
         }
         if (($message['method'] ?? null) === 'notifications/cancelled' && ($message['params']['requestId'] ?? null) === $callId) {
-            return text('The call was cancelled. Nothing is decided.', true);
+            return null;
         }
         if (isset($message['id'], $message['method'])) {
             $message['method'] === 'ping'
@@ -177,11 +177,15 @@ while (($message = receive()) !== null) {
             break;
         case 'tools/call':
             $example = EXAMPLES[$params['arguments']['example'] ?? ''] ?? null;
-            send(['id' => $message['id'], 'result' => match (true) {
+            $result = match (true) {
                 ($params['name'] ?? null) !== 'show_decision' || $example === null => text('Unknown tool or example. Examples: ' . implode(', ', array_keys(EXAMPLES)), true),
                 !$forms => text('This app does not offer forms, so no human saw the question. The command line stays the way to decide.', true),
                 default => ask($example, ++$number, $message['id']),
-            }]);
+            };
+            // A cancelled call gets no response; the client reports one as a connection error.
+            if ($result !== null) {
+                send(['id' => $message['id'], 'result' => $result]);
+            }
             break;
         default:
             send(['id' => $message['id'], 'error' => ['code' => -32601, 'message' => 'Method not found']]);
