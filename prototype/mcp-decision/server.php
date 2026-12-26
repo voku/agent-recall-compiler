@@ -54,6 +54,9 @@ const EXAMPLES = [
     ],
 ];
 
+// Claude Code connects stdin as a socket, and PHP stops waiting on a socket after 60 seconds (default_socket_timeout).
+stream_set_timeout(STDIN, 365 * 86400);
+
 const PROTOCOLS = ['2025-11-25', '2025-06-18'];
 
 function send(array $message): void
