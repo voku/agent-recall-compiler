@@ -1,8 +1,0 @@
-{
-    "mcpServers": {
-        "decision-prototype": {
-            "command": "php",
-            "args": ["prototype/mcp-decision/server.php"]
-        }
-    }
-}
