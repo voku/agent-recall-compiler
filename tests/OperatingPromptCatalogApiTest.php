@@ -118,6 +118,24 @@ final class OperatingPromptCatalogApiTest extends TestCase
         self::assertStringContainsString('at least 3 concrete high-risk regression hypotheses', $first->content);
     }
 
+    public function testContinuationAndReportingKeepDifferentResponsibilities(): void
+    {
+        $catalog = OperatingPromptCatalog::bundled();
+        $work = $catalog->preview(new OperatingPromptRequest('continue-until-done', [
+            'done_condition' => 'Pay remains visible at 320px',
+        ]));
+        $report = $catalog->preview(new OperatingPromptRequest('evidence-report'));
+
+        self::assertNotNull($work->content);
+        self::assertNotNull($report->content);
+        self::assertStringContainsString('Pay remains visible at 320px', $work->content);
+        self::assertStringContainsString('repeat the affected check after each fix', $work->content);
+        self::assertStringContainsString('fresh review when permitted', $work->content);
+        self::assertStringContainsString('HUMAN_DECISION_REQUIRED', $work->content);
+        self::assertStringContainsString('where to look first', $report->content);
+        self::assertStringNotContainsString('repeat the affected check after each fix', $report->content);
+    }
+
     public function testRefineL1ContractRecipeKeepsRefinementLocal(): void
     {
         $preview = OperatingPromptCatalog::bundled()->preview(new OperatingPromptRequest('refine-l1-contract'));
