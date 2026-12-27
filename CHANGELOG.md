@@ -6,6 +6,10 @@ The format follows Keep a Changelog, and this project uses semantic versioning w
 
 ## [Unreleased]
 
+### Changed
+
+- `continue-until-done` asks for a comparison of the first usable result, a recheck after repairs and fresh review when permitted. `evidence-report` directs a human to the most useful remaining check. Both templates have new digests.
+
 ## [0.31.6] - 2026-12-25
 
 ### Added
