@@ -13,9 +13,10 @@ use voku\AgentMap\Index\FileEntry;
 use voku\AgentMap\Index\IndexWriter;
 use voku\AgentMap\Index\MethodEntry;
 use voku\AgentMap\Index\SymbolEntry;
-use voku\AgentMap\Search\ChunkExtractor;
-use voku\AgentMap\Search\ChunkPolicy;
+use voku\AgentMap\MapArtifactPaths;
 use voku\AgentMap\Search\SearchIndexStore;
+use voku\AgentMap\Search\SearchMaintenanceRequest;
+use voku\AgentMap\Search\SearchMaintenanceService;
 use voku\AgentRecallCompiler\Cli;
 use voku\AgentRecallCompiler\Provider\MapRecallProvider;
 use voku\AgentRecallCompiler\Provider\RecallFact;
@@ -288,9 +289,10 @@ final class MapSearchCandidatesTest extends TestCase
         );
 
         $store = new SearchIndexStore($this->searchPath);
-        $store->replaceChunks((new ChunkExtractor())->extract($runtimeMap));
+        (new SearchMaintenanceService())->refreshIfPresent(
+            new SearchMaintenanceRequest($runtimeMap, MapArtifactPaths::forProject($this->root), $this->searchPath),
+        );
         $store->setMeta('map_snapshot', $mapSnapshot);
-        $store->setMeta('chunk_policy_version', (string) ChunkPolicy::VERSION);
     }
 
     private function writeSources(): void
