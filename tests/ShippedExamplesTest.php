@@ -91,7 +91,7 @@ final class ShippedExamplesTest extends TestCase
 
         self::assertSame(1, $exit);
         self::assertStringContainsString('recall-selections.jsonl:1', $stderr);
-        self::assertStringContainsString('install voku/agent-learning ^0.27', $stderr);
+        self::assertStringContainsString('install voku/agent-learning ^0.28', $stderr);
         self::assertSame($before, $this->history('recall-selections.jsonl'));
     }
 

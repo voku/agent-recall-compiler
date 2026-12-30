@@ -6,6 +6,12 @@ The format follows Keep a Changelog, and this project uses semantic versioning w
 
 ## [Unreleased]
 
+## [0.32.0] - 2026-12-30
+
+### Changed
+
+- The suggested `voku/agent-learning` is `^0.28` (was `^0.27`), which has the `migrate` command for a history of earlier versions. The error for a compilation record without agent-learning names this version too.
+
 ### Removed
 
 - **Breaking:** the session summary (`outcome.*`), an outcome record without a compilation. `log-outcome` still wrote one for a draft without a `compilation_id`, although `voku/agent-learning` has refused new ones for a long time. What earlier summaries added to the outcome counts of a briefing is no longer counted. `log-outcome` refuses such a draft, and `compile` refuses a history that holds summaries and names `agent-learning migrate`. The count `violation_detected`, which only summaries could set, is gone.
