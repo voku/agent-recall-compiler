@@ -44,7 +44,8 @@ final class MapSearchCandidatesTest extends TestCase
         $this->writeSources();
 
         $this->mapPath = $this->root . '/map.json';
-        $this->searchPath = $this->root . '/search.sqlite';
+        // Where the owner writes it: agent-map before 0.26 takes no other database path.
+        $this->searchPath = MapArtifactPaths::forProject($this->root)->searchDatabase();
         (new IndexWriter())->write($this->map(), $this->mapPath, 'json');
     }
 
@@ -289,9 +290,10 @@ final class MapSearchCandidatesTest extends TestCase
         );
 
         $store = new SearchIndexStore($this->searchPath);
-        (new SearchMaintenanceService())->refreshIfPresent(
-            new SearchMaintenanceRequest($runtimeMap, MapArtifactPaths::forProject($this->root), $this->searchPath),
+        $result = (new SearchMaintenanceService())->refreshIfPresent(
+            new SearchMaintenanceRequest($runtimeMap, MapArtifactPaths::forProject($this->root)),
         );
+        self::assertSame('refreshed', $result->state, $result->message);
         $store->setMeta('map_snapshot', $mapSnapshot);
     }
 
