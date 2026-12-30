@@ -338,7 +338,7 @@ final class EventHistoryWriter
                     $events = [$record];
                 } elseif (!class_exists(RecallCompilationRecord::class)) {
                     throw new RuntimeException(sprintf(
-                        'unsupported event schema version in %s:%d; to read compilation records, install voku/agent-learning ^0.27',
+                        'unsupported event schema version in %s:%d; to read compilation records, install voku/agent-learning ^0.28',
                         $path,
                         $index,
                     ));
