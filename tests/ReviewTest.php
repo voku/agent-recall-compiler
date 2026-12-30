@@ -48,7 +48,7 @@ final class ReviewTest extends TestCase
 
     public function testMissingRecallArtifactsProducesFail(): void
     {
-        $report = (new BlindSpotReviewer($this->root))->review('ABC-123', '.agent-recall/current');
+        $report = (new BlindSpotReviewer($this->root))->review('ABC-123', '.agent-loop/recall/ABC-123');
 
         $findingIds = array_map(static fn ($finding): string => $finding->id, $report->findings);
 
@@ -59,33 +59,33 @@ final class ReviewTest extends TestCase
 
     public function testWriterCreatesReportsAndPrompt(): void
     {
-        $this->write('.agent-recall/current/meta.json', '{"task_id":"ABC-123","task_files":["src/Foo.php"]}');
-        $this->write('.agent-recall/current/validation-plan.md', 'Run vendor/bin/phpunit.');
-        $this->write('.agent-recall/current/recall-log.draft.json', '{"guidance_outcomes":[{"outcome":"unknown"}]}');
+        $this->write('.agent-loop/recall/ABC-123/meta.json', '{"task_id":"ABC-123","task_files":["src/Foo.php"]}');
+        $this->write('.agent-loop/recall/ABC-123/validation-plan.md', 'Run vendor/bin/phpunit.');
+        $this->write('.agent-loop/recall/ABC-123/recall-log.draft.json', '{"guidance_outcomes":[{"outcome":"unknown"}]}');
 
-        $report = (new BlindSpotReviewer($this->root))->review('ABC-123', '.agent-recall/current');
-        (new ReviewReportWriter($this->root))->write($report, '.agent-recall/current');
+        $report = (new BlindSpotReviewer($this->root))->review('ABC-123', '.agent-loop/recall/ABC-123');
+        (new ReviewReportWriter($this->root))->write($report, '.agent-loop/recall/ABC-123');
 
         self::assertSame('warn', $report->status());
 
-        $json = (string) file_get_contents($this->root . '/.agent-recall/current/reviews/ABC-123.blindspots.json');
-        $markdown = (string) file_get_contents($this->root . '/.agent-recall/current/reviews/ABC-123.blindspots.md');
+        $json = (string) file_get_contents($this->root . '/.agent-loop/recall/ABC-123/reviews/ABC-123.blindspots.json');
+        $markdown = (string) file_get_contents($this->root . '/.agent-loop/recall/ABC-123/reviews/ABC-123.blindspots.md');
 
-        self::assertFileExists($this->root . '/.agent-recall/current/reviews/ABC-123.blindspots.json');
-        self::assertFileExists($this->root . '/.agent-recall/current/reviews/ABC-123.blindspots.md');
-        self::assertFileExists($this->root . '/.agent-recall/current/reviews/ABC-123.blindspots.prompt.md');
+        self::assertFileExists($this->root . '/.agent-loop/recall/ABC-123/reviews/ABC-123.blindspots.json');
+        self::assertFileExists($this->root . '/.agent-loop/recall/ABC-123/reviews/ABC-123.blindspots.md');
+        self::assertFileExists($this->root . '/.agent-loop/recall/ABC-123/reviews/ABC-123.blindspots.prompt.md');
         self::assertStringContainsString('"status": "warn"', $json);
         self::assertStringContainsString('Status: warn', $markdown);
         self::assertStringContainsString('missing_review_checkpoint', $markdown);
-        self::assertStringContainsString('L2 blind-spot analysis prompt for ABC-123', (string) file_get_contents($this->root . '/.agent-recall/current/reviews/ABC-123.blindspots.prompt.md'));
+        self::assertStringContainsString('L2 blind-spot analysis prompt for ABC-123', (string) file_get_contents($this->root . '/.agent-loop/recall/ABC-123/reviews/ABC-123.blindspots.prompt.md'));
     }
 
     public function testCodePromptUsesTaskFilesAndUnreadableMetaIsSafe(): void
     {
-        $this->write('.agent-recall/current/meta.json', '{"task_id":"ABC-123","task_files":["src/Foo.php","../secret"]}');
+        $this->write('.agent-loop/recall/ABC-123/meta.json', '{"task_id":"ABC-123","task_files":["src/Foo.php","../secret"]}');
         $this->write('src/Foo.php', '<?php echo "ok";');
 
-        $prompt = (new ReviewPromptBuilder($this->root))->buildCodeReviewPrompt('ABC-123', '.agent-recall/current');
+        $prompt = (new ReviewPromptBuilder($this->root))->buildCodeReviewPrompt('ABC-123', '.agent-loop/recall/ABC-123');
 
         self::assertStringContainsString('src/Foo.php', $prompt);
         self::assertStringContainsString('guaranteed first-draft falsification review as the default correctness review', $prompt);
@@ -93,23 +93,23 @@ final class ReviewTest extends TestCase
         self::assertStringContainsString('An unavailable optional lens is not a blocker', $prompt);
         self::assertStringNotContainsString('### ../secret', $prompt);
 
-        file_put_contents($this->root . '/.agent-recall/current/meta.json', '{invalid');
-        $promptWithMalformedMeta = (new ReviewPromptBuilder($this->root))->buildCodeReviewPrompt('ABC-123', '.agent-recall/current');
+        file_put_contents($this->root . '/.agent-loop/recall/ABC-123/meta.json', '{invalid');
+        $promptWithMalformedMeta = (new ReviewPromptBuilder($this->root))->buildCodeReviewPrompt('ABC-123', '.agent-loop/recall/ABC-123');
         self::assertStringContainsString('L2 code review prompt for ABC-123', $promptWithMalformedMeta);
         self::assertStringNotContainsString('### ../secret', $promptWithMalformedMeta);
     }
 
     public function testPromptIncludesCompactBoardAndRelatedSessionArtifacts(): void
     {
-        $this->write('.agent-recall/current/meta.json', '{"task_id":"ABC-123","task_files":[]}');
-        $this->write('.agent-recall/current/validation-plan.md', 'Run composer test.');
+        $this->write('.agent-loop/recall/ABC-123/meta.json', '{"task_id":"ABC-123","task_files":[]}');
+        $this->write('.agent-loop/recall/ABC-123/validation-plan.md', 'Run composer test.');
         $this->write('.agent-loop/todo/cards/ABC-123.md', '# Board card');
         $this->write('.agent-loop/sessions/2026-06-28-work/session.json', '{"task_id":"ABC-123"}');
         $this->write('.agent-loop/sessions/2026-06-28-work/checkpoints/001-validation.md', 'ABC-123 PHPUnit passed review blindspots checked');
 
         $prompt = (new ReviewPromptBuilder($this->root))->buildBlindSpotPrompt(
-            (new BlindSpotReviewer($this->root))->review('ABC-123', '.agent-recall/current'),
-            '.agent-recall/current',
+            (new BlindSpotReviewer($this->root))->review('ABC-123', '.agent-loop/recall/ABC-123'),
+            '.agent-loop/recall/ABC-123',
         );
 
         self::assertStringContainsString('.agent-loop/todo/cards/ABC-123.md', $prompt);
@@ -118,8 +118,8 @@ final class ReviewTest extends TestCase
 
     public function testPromptPreservesLatestDecisionFromOversizedRelatedSessionArtifact(): void
     {
-        $this->write('.agent-recall/current/meta.json', '{"task_id":"ABC-123","task_files":[]}');
-        $this->write('.agent-recall/current/validation-plan.md', 'Run composer test.');
+        $this->write('.agent-loop/recall/ABC-123/meta.json', '{"task_id":"ABC-123","task_files":[]}');
+        $this->write('.agent-loop/recall/ABC-123/validation-plan.md', 'Run composer test.');
         $this->write('.agent-loop/sessions/2026-06-28-work/session.json', '{"task_id":"ABC-123"}');
         $this->write(
             '.agent-loop/sessions/2026-06-28-work/decisions.md',
@@ -127,8 +127,8 @@ final class ReviewTest extends TestCase
         );
 
         $prompt = (new ReviewPromptBuilder($this->root))->buildBlindSpotPrompt(
-            (new BlindSpotReviewer($this->root))->review('ABC-123', '.agent-recall/current'),
-            '.agent-recall/current',
+            (new BlindSpotReviewer($this->root))->review('ABC-123', '.agent-loop/recall/ABC-123'),
+            '.agent-loop/recall/ABC-123',
         );
 
         self::assertStringContainsString('LATEST_DECISION_MARKER', $prompt);
@@ -137,16 +137,16 @@ final class ReviewTest extends TestCase
 
     public function testNoReviewIsWrittenFromTheOutputOfAnotherTask(): void
     {
-        $this->write('.agent-recall/current/meta.json', '{"task_id":"ABC-1","task_files":[]}');
-        $this->write('.agent-recall/current/system.reviewer.md', 'Briefing of ABC-1');
-        $directory = $this->root . '/.agent-recall/current';
+        $this->write('.agent-loop/recall/ABC-123/meta.json', '{"task_id":"ABC-1","task_files":[]}');
+        $this->write('.agent-loop/recall/ABC-123/system.reviewer.md', 'Briefing of ABC-1');
+        $directory = $this->root . '/.agent-loop/recall/ABC-123';
         $expected = 'The compiled output in ' . $directory . ' is for task ABC-1, not for ABC-12.';
 
         foreach ([
-            static fn (string $root) => (new ReviewAuditPreparer($root))->prepare('ABC-12', '.agent-recall/current'),
+            static fn (string $root) => (new ReviewAuditPreparer($root))->prepare('ABC-12', '.agent-loop/recall/ABC-123'),
             static fn (string $root) => (new ReviewAuditPreparer($root))->prepare('ABC-12', $directory),
-            static fn (string $root) => (new BlindSpotReviewer($root))->review('ABC-12', '.agent-recall/current'),
-            static fn (string $root) => (new ReviewPromptBuilder($root))->buildCodeReviewPrompt('ABC-12', '.agent-recall/current'),
+            static fn (string $root) => (new BlindSpotReviewer($root))->review('ABC-12', '.agent-loop/recall/ABC-123'),
+            static fn (string $root) => (new ReviewPromptBuilder($root))->buildCodeReviewPrompt('ABC-12', '.agent-loop/recall/ABC-123'),
         ] as $number => $review) {
             try {
                 $review($this->root);
@@ -157,13 +157,13 @@ final class ReviewTest extends TestCase
         }
         self::assertDirectoryDoesNotExist($directory . '/reviews');
 
-        $this->write('.agent-recall/current/meta.json', '{"task_files":[]}');
-        self::assertStringContainsString('Briefing of ABC-1', (new ReviewPromptBuilder($this->root))->buildCodeReviewPrompt('ABC-12', '.agent-recall/current'), 'Old output does not name its task.');
+        $this->write('.agent-loop/recall/ABC-123/meta.json', '{"task_files":[]}');
+        self::assertStringContainsString('Briefing of ABC-1', (new ReviewPromptBuilder($this->root))->buildCodeReviewPrompt('ABC-12', '.agent-loop/recall/ABC-123'), 'Old output does not name its task.');
     }
 
     public function testReviewCliHelpAndCodeCommand(): void
     {
-        $this->write('.agent-recall/current/meta.json', '{"task_id":"ABC-123","task_files":["src/Foo.php"]}');
+        $this->write('.agent-loop/recall/ABC-123/meta.json', '{"task_id":"ABC-123","task_files":["src/Foo.php"]}');
         $this->write('src/Foo.php', '<?php echo "ok";');
 
         $help = $this->runReviewCli(['agent-recall-compiler review', 'help']);
@@ -172,12 +172,12 @@ final class ReviewTest extends TestCase
 
         $code = $this->runReviewCli(['agent-recall-compiler review', 'code', 'ABC-123']);
         self::assertSame(0, $code['exit']);
-        self::assertStringContainsString('.agent-recall/current/reviews/ABC-123.code.prompt.md', $code['output']);
-        self::assertFileExists($this->root . '/.agent-recall/current/reviews/ABC-123.code.prompt.md');
+        self::assertStringContainsString('.agent-loop/recall/ABC-123/reviews/ABC-123.code.prompt.md', $code['output']);
+        self::assertFileExists($this->root . '/.agent-loop/recall/ABC-123/reviews/ABC-123.code.prompt.md');
 
         $localizedCode = $this->runReviewCli(['agent-recall-compiler review', 'code', 'ABC-123', '--language', 'de']);
         self::assertSame(0, $localizedCode['exit']);
-        self::assertStringContainsString('Write the final review in language de.', (string) file_get_contents($this->root . '/.agent-recall/current/reviews/ABC-123.code.prompt.md'));
+        self::assertStringContainsString('Write the final review in language de.', (string) file_get_contents($this->root . '/.agent-loop/recall/ABC-123/reviews/ABC-123.code.prompt.md'));
 
         $invalid = $this->runReviewCli(['agent-recall-compiler review', 'code', '../foo']);
         self::assertSame(1, $invalid['exit']);
@@ -187,23 +187,23 @@ final class ReviewTest extends TestCase
 
         $blindspots = $this->runReviewCli(['agent-recall-compiler review', 'blindspots', 'ABC-123']);
         self::assertSame(1, $blindspots['exit']);
-        self::assertFileExists($this->root . '/.agent-recall/current/reviews/ABC-123.blindspots.json');
-        self::assertFileExists($this->root . '/.agent-recall/current/reviews/ABC-123.blindspots.md');
-        self::assertFileExists($this->root . '/.agent-recall/current/reviews/ABC-123.blindspots.prompt.md');
+        self::assertFileExists($this->root . '/.agent-loop/recall/ABC-123/reviews/ABC-123.blindspots.json');
+        self::assertFileExists($this->root . '/.agent-loop/recall/ABC-123/reviews/ABC-123.blindspots.md');
+        self::assertFileExists($this->root . '/.agent-loop/recall/ABC-123/reviews/ABC-123.blindspots.prompt.md');
 
         $focused = $this->runReviewCli(['agent-recall-compiler review', 'blindspots', 'ABC-123', '--language', 'de', '--tone', 'direct', '--focus', 'rollback after timeout']);
         self::assertSame(1, $focused['exit']);
-        self::assertStringContainsString('"rollback after timeout"', (string) file_get_contents($this->root . '/.agent-recall/current/reviews/ABC-123.blindspots.prompt.md'));
+        self::assertStringContainsString('"rollback after timeout"', (string) file_get_contents($this->root . '/.agent-loop/recall/ABC-123/reviews/ABC-123.blindspots.prompt.md'));
     }
 
     public function testCompactSessionNotesCanSatisfyValidationAndReviewMarkers(): void
     {
-        $this->write('.agent-recall/current/meta.json', '{"task_id":"ABC-123","task_files":[]}');
-        $this->write('.agent-recall/current/validation-plan.md', 'Required validation');
-        $this->write('.agent-recall/current/recall-log.draft.json', '{"guidance_outcomes":[{"outcome":"unknown"}]}');
+        $this->write('.agent-loop/recall/ABC-123/meta.json', '{"task_id":"ABC-123","task_files":[]}');
+        $this->write('.agent-loop/recall/ABC-123/validation-plan.md', 'Required validation');
+        $this->write('.agent-loop/recall/ABC-123/recall-log.draft.json', '{"guidance_outcomes":[{"outcome":"unknown"}]}');
         $this->write('.agent-loop/sessions/ABC-123.md', 'ABC-123 PHPUnit passed and review blindspots checked.');
 
-        $report = (new BlindSpotReviewer($this->root))->review('ABC-123', '.agent-recall/current');
+        $report = (new BlindSpotReviewer($this->root))->review('ABC-123', '.agent-loop/recall/ABC-123');
 
         self::assertSame('ok', $report->status());
         self::assertNotContains('missing_validation_evidence', array_map(static fn ($finding): string => $finding->id, $report->findings));
@@ -214,7 +214,7 @@ final class ReviewTest extends TestCase
     {
         $this->writeValidationWorkspace('Required validation');
 
-        $report = (new BlindSpotReviewer($this->root))->review('ABC-123', '.agent-recall/current', new ReviewCheckpoint('agent-loop pipeline review stage pass (context subagent:abc)'));
+        $report = (new BlindSpotReviewer($this->root))->review('ABC-123', '.agent-loop/recall/ABC-123', new ReviewCheckpoint('agent-loop pipeline review stage pass (context subagent:abc)'));
         $byId = [];
         foreach ($report->findings as $finding) {
             $byId[$finding->id] = $finding;
@@ -229,7 +229,7 @@ final class ReviewTest extends TestCase
     {
         $this->writeValidationWorkspace('Required validation');
 
-        $findingIds = array_map(static fn ($finding): string => $finding->id, (new BlindSpotReviewer($this->root))->review('ABC-123', '.agent-recall/current')->findings);
+        $findingIds = array_map(static fn ($finding): string => $finding->id, (new BlindSpotReviewer($this->root))->review('ABC-123', '.agent-loop/recall/ABC-123')->findings);
 
         self::assertContains('missing_review_checkpoint', $findingIds);
         self::assertNotContains('review_checkpoint_supplied', $findingIds);
@@ -240,7 +240,7 @@ final class ReviewTest extends TestCase
         $this->writeValidationWorkspace('Required validation');
         $checkpoint = new ReviewCheckpoint('agent-loop pipeline review stage pass');
 
-        $artifact = (new ReviewAuditPreparer($this->root))->prepare('ABC-123', '.agent-recall/current', reviewCheckpoint: $checkpoint);
+        $artifact = (new ReviewAuditPreparer($this->root))->prepare('ABC-123', '.agent-loop/recall/ABC-123', reviewCheckpoint: $checkpoint);
         $preparedIds = array_map(static fn ($finding): string => $finding->id, $artifact->report->findings);
         self::assertContains('review_checkpoint_supplied', $preparedIds);
         self::assertNotContains('missing_review_checkpoint', $preparedIds);
@@ -248,7 +248,7 @@ final class ReviewTest extends TestCase
         ob_start();
         $exit = (new ReviewCli($this->root))->withReviewCheckpoint($checkpoint)->run(['agent-recall', 'blindspots', 'ABC-123']);
         ob_end_clean();
-        $json = (string) file_get_contents($this->root . '/.agent-recall/current/reviews/ABC-123.blindspots.json');
+        $json = (string) file_get_contents($this->root . '/.agent-loop/recall/ABC-123/reviews/ABC-123.blindspots.json');
 
         self::assertSame(0, $exit);
         self::assertStringContainsString('review_checkpoint_supplied', $json);
@@ -275,12 +275,12 @@ final class ReviewTest extends TestCase
 
     public function testHistoricalSessionPlanIsNotAutoDiscovered(): void
     {
-        $this->write('.agent-recall/current/meta.json', '{"task_id":"ABC-123","task_files":[]}');
-        $this->write('.agent-recall/current/validation-plan.md', 'Required validation');
-        $this->write('.agent-recall/current/recall-log.draft.json', '{"guidance_outcomes":[{"outcome":"unknown"}]}');
+        $this->write('.agent-loop/recall/ABC-123/meta.json', '{"task_id":"ABC-123","task_files":[]}');
+        $this->write('.agent-loop/recall/ABC-123/validation-plan.md', 'Required validation');
+        $this->write('.agent-loop/recall/ABC-123/recall-log.draft.json', '{"guidance_outcomes":[{"outcome":"unknown"}]}');
         $this->write('session_plan/ABC-123.md', 'ABC-123 PHPUnit passed and review blindspots checked.');
 
-        $report = (new BlindSpotReviewer($this->root))->review('ABC-123', '.agent-recall/current');
+        $report = (new BlindSpotReviewer($this->root))->review('ABC-123', '.agent-loop/recall/ABC-123');
         $findingIds = array_map(static fn ($finding): string => $finding->id, $report->findings);
 
         self::assertContains('missing_validation_evidence', $findingIds);
@@ -289,12 +289,12 @@ final class ReviewTest extends TestCase
 
     public function testSessionMatchingIsBoundaryAware(): void
     {
-        $this->write('.agent-recall/current/meta.json', '{"task_id":"ABC-123","task_files":[]}');
-        $this->write('.agent-recall/current/validation-plan.md', 'Required validation');
-        $this->write('.agent-recall/current/recall-log.draft.json', '{"guidance_outcomes":[{"outcome":"unknown"}]}');
+        $this->write('.agent-loop/recall/ABC-123/meta.json', '{"task_id":"ABC-123","task_files":[]}');
+        $this->write('.agent-loop/recall/ABC-123/validation-plan.md', 'Required validation');
+        $this->write('.agent-loop/recall/ABC-123/recall-log.draft.json', '{"guidance_outcomes":[{"outcome":"unknown"}]}');
         $this->write('.agent-loop/sessions/ABC-1234.md', 'ABC-1234 PHPUnit passed and review blindspots checked.');
 
-        $report = (new BlindSpotReviewer($this->root))->review('ABC-123', '.agent-recall/current');
+        $report = (new BlindSpotReviewer($this->root))->review('ABC-123', '.agent-loop/recall/ABC-123');
         $findingIds = array_map(static fn ($finding): string => $finding->id, $report->findings);
 
         self::assertContains('missing_validation_evidence', $findingIds);
@@ -304,7 +304,7 @@ final class ReviewTest extends TestCase
     public function testDeclaredValidationCommandSatisfiesValidationMarkers(): void
     {
         $this->writeValidationWorkspace('Run npm ci --ignore-scripts, then npm run verify.');
-        $this->write('.agent-recall/current/recall.bundle.json', (string) json_encode(['task' => ['validation' => ['npm ci --ignore-scripts', 'npm run verify']]]));
+        $this->write('.agent-loop/recall/ABC-123/recall.bundle.json', (string) json_encode(['task' => ['validation' => ['npm ci --ignore-scripts', 'npm run verify']]]));
 
         self::assertNull($this->validationFinding());
     }
@@ -312,7 +312,7 @@ final class ReviewTest extends TestCase
     public function testDeclaredValidationCommandMatchesOnlyAsWholeCommand(): void
     {
         $this->writeValidationWorkspace('This makes the review easier; a remake is not needed.');
-        $this->write('.agent-recall/current/recall.bundle.json', (string) json_encode(['task' => ['validation' => ['make']]]));
+        $this->write('.agent-loop/recall/ABC-123/recall.bundle.json', (string) json_encode(['task' => ['validation' => ['make']]]));
 
         $finding = $this->validationFinding();
         self::assertNotNull($finding);
@@ -322,7 +322,7 @@ final class ReviewTest extends TestCase
     public function testDeclaredValidationCommandsAreTrimmedAndDeduplicatedInTheSearchedMarkers(): void
     {
         $this->writeValidationWorkspace('Required validation');
-        $this->write('.agent-recall/current/recall.bundle.json', (string) json_encode(['task' => ['validation' => ['COMPOSER CI', ' npm run verify ', 'npm run verify', 7, '  ', null, 'npm run lint']]]));
+        $this->write('.agent-loop/recall/ABC-123/recall.bundle.json', (string) json_encode(['task' => ['validation' => ['COMPOSER CI', ' npm run verify ', 'npm run verify', 7, '  ', null, 'npm run lint']]]));
 
         $finding = $this->validationFinding();
         self::assertNotNull($finding);
@@ -348,7 +348,7 @@ final class ReviewTest extends TestCase
     {
         $this->writeValidationWorkspace('Run npm run verify.');
         if ($bundle !== null) {
-            $this->write('.agent-recall/current/recall.bundle.json', $bundle);
+            $this->write('.agent-loop/recall/ABC-123/recall.bundle.json', $bundle);
         }
 
         set_error_handler(static function (int $severity, string $message): never {
@@ -365,10 +365,10 @@ final class ReviewTest extends TestCase
 
     public function testPromptFenceExpandsForMarkdownBackticks(): void
     {
-        $this->write('.agent-recall/current/meta.json', '{"task_id":"ABC-123","task_files":[]}');
-        $this->write('.agent-recall/current/validation-plan.md', "```php\necho 'x';\n```");
+        $this->write('.agent-loop/recall/ABC-123/meta.json', '{"task_id":"ABC-123","task_files":[]}');
+        $this->write('.agent-loop/recall/ABC-123/validation-plan.md', "```php\necho 'x';\n```");
 
-        $prompt = (new ReviewPromptBuilder($this->root))->buildCodeReviewPrompt('ABC-123', '.agent-recall/current');
+        $prompt = (new ReviewPromptBuilder($this->root))->buildCodeReviewPrompt('ABC-123', '.agent-loop/recall/ABC-123');
 
         self::assertStringContainsString('````text', $prompt);
     }
@@ -394,14 +394,14 @@ final class ReviewTest extends TestCase
 
     private function writeValidationWorkspace(string $validationPlan): void
     {
-        $this->write('.agent-recall/current/meta.json', '{"task_id":"ABC-123","task_files":[]}');
-        $this->write('.agent-recall/current/validation-plan.md', $validationPlan);
-        $this->write('.agent-recall/current/recall-log.draft.json', '{"guidance_outcomes":[{"outcome":"unknown"}]}');
+        $this->write('.agent-loop/recall/ABC-123/meta.json', '{"task_id":"ABC-123","task_files":[]}');
+        $this->write('.agent-loop/recall/ABC-123/validation-plan.md', $validationPlan);
+        $this->write('.agent-loop/recall/ABC-123/recall-log.draft.json', '{"guidance_outcomes":[{"outcome":"unknown"}]}');
     }
 
     private function validationFinding(): ?BlindSpotFinding
     {
-        $report = (new BlindSpotReviewer($this->root))->review('ABC-123', '.agent-recall/current');
+        $report = (new BlindSpotReviewer($this->root))->review('ABC-123', '.agent-loop/recall/ABC-123');
         foreach ($report->findings as $finding) {
             if ($finding->id === 'missing_validation_evidence') {
                 return $finding;

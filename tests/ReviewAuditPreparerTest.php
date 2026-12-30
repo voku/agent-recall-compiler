@@ -44,7 +44,7 @@ final class ReviewAuditPreparerTest extends TestCase
 
         $artifact = (new ReviewAuditPreparer($this->root))->prepare(
             taskId: 'ABC-123',
-            outputDirectory: '.agent-recall/current',
+            outputDirectory: '.agent-loop/recall/ABC-123',
             contractRevision: 7,
             implementationSnapshot: $snapshot,
         );
@@ -54,8 +54,8 @@ final class ReviewAuditPreparerTest extends TestCase
         self::assertSame($snapshot, $artifact->report->implementationSnapshot);
         self::assertMatchesRegularExpression('/^sha256:[a-f0-9]{64}$/', $artifact->sha256);
         self::assertFileExists($artifact->jsonPath);
-        self::assertFileExists($this->root . '/.agent-recall/current/reviews/ABC-123.blindspots.md');
-        self::assertFileExists($this->root . '/.agent-recall/current/reviews/ABC-123.blindspots.prompt.md');
+        self::assertFileExists($this->root . '/.agent-loop/recall/ABC-123/reviews/ABC-123.blindspots.md');
+        self::assertFileExists($this->root . '/.agent-loop/recall/ABC-123/reviews/ABC-123.blindspots.prompt.md');
 
         $bytes = (string) file_get_contents($artifact->jsonPath);
         self::assertSame('sha256:' . hash('sha256', $bytes), $artifact->sha256);
@@ -68,7 +68,7 @@ final class ReviewAuditPreparerTest extends TestCase
 
         (new ReviewAuditPreparer($this->root))->prepare(
             taskId: 'ABC-123',
-            outputDirectory: '.agent-recall/current',
+            outputDirectory: '.agent-loop/recall/ABC-123',
             contractRevision: 7,
         );
     }
@@ -76,15 +76,15 @@ final class ReviewAuditPreparerTest extends TestCase
     public function testPresentationOptionsAffectPromptButNotDeterministicReport(): void
     {
         $preparer = new ReviewAuditPreparer($this->root);
-        $first = $preparer->prepare('ABC-123', '.agent-recall/current');
+        $first = $preparer->prepare('ABC-123', '.agent-loop/recall/ABC-123');
         $firstJson = (string) file_get_contents($first->jsonPath);
 
         $second = $preparer->prepare(
             'ABC-123',
-            '.agent-recall/current',
+            '.agent-loop/recall/ABC-123',
             promptOptions: new ReviewPromptOptions('de', 'direct', 'rollback after timeout'),
         );
-        $prompt = (string) file_get_contents($this->root . '/.agent-recall/current/reviews/ABC-123.blindspots.prompt.md');
+        $prompt = (string) file_get_contents($this->root . '/.agent-loop/recall/ABC-123/reviews/ABC-123.blindspots.prompt.md');
 
         self::assertSame($firstJson, file_get_contents($second->jsonPath));
         self::assertStringContainsString('Write the final review in language de.', $prompt);
@@ -98,10 +98,10 @@ final class ReviewAuditPreparerTest extends TestCase
         $preparer = new ReviewAuditPreparer($this->root);
         $expected = $this->fixture('blindspots.no-claims.prompt.md');
 
-        $preparer->prepare('ABC-123', '.agent-recall/current');
+        $preparer->prepare('ABC-123', '.agent-loop/recall/ABC-123');
         self::assertSame($expected, file_get_contents($this->blindSpotPromptPath()));
 
-        $preparer->prepare('ABC-123', '.agent-recall/current', coverageClaims: []);
+        $preparer->prepare('ABC-123', '.agent-loop/recall/ABC-123', coverageClaims: []);
         self::assertSame($expected, file_get_contents($this->blindSpotPromptPath()));
     }
 
@@ -111,8 +111,8 @@ final class ReviewAuditPreparerTest extends TestCase
         $builder = new CodeReviewPromptBuilder($this->root);
         $expected = $this->fixture('code.no-claims.prompt.md');
 
-        self::assertSame($expected, $builder->build('ABC-123', '.agent-recall/current'));
-        self::assertSame($expected, $builder->build('ABC-123', '.agent-recall/current', null, []));
+        self::assertSame($expected, $builder->build('ABC-123', '.agent-loop/recall/ABC-123'));
+        self::assertSame($expected, $builder->build('ABC-123', '.agent-loop/recall/ABC-123', null, []));
     }
 
     public function testCoverageClaimsRenderAsUnverifiedSectionBeforeArtifactsInBlindSpotPrompt(): void
@@ -122,7 +122,7 @@ final class ReviewAuditPreparerTest extends TestCase
 
         $artifact = (new ReviewAuditPreparer($this->root))->prepare(
             'ABC-123',
-            '.agent-recall/current',
+            '.agent-loop/recall/ABC-123',
             7,
             'sha256:' . str_repeat('a', 64),
             coverageClaims: [$claim],
@@ -131,7 +131,7 @@ final class ReviewAuditPreparerTest extends TestCase
 
         $this->assertClaimSectionInsertedBeforeArtifacts($this->fixture('blindspots.no-claims.prompt.md'), $prompt, $claim);
         self::assertStringNotContainsString('tests/FooTest.php', (string) file_get_contents($artifact->jsonPath));
-        self::assertStringNotContainsString('tests/FooTest.php', (string) file_get_contents($this->root . '/.agent-recall/current/reviews/ABC-123.blindspots.md'));
+        self::assertStringNotContainsString('tests/FooTest.php', (string) file_get_contents($this->root . '/.agent-loop/recall/ABC-123/reviews/ABC-123.blindspots.md'));
     }
 
     public function testCoverageClaimsRenderAsUnverifiedSectionBeforeArtifactsInCodeReviewPrompt(): void
@@ -139,7 +139,7 @@ final class ReviewAuditPreparerTest extends TestCase
         $this->writeCoverageWorkspace();
         $claim = ReviewCoverageClaim::forCriterion('tests/FooTest.php', 'returns 1');
 
-        $prompt = (new CodeReviewPromptBuilder($this->root))->build('ABC-123', '.agent-recall/current', null, [$claim]);
+        $prompt = (new CodeReviewPromptBuilder($this->root))->build('ABC-123', '.agent-loop/recall/ABC-123', null, [$claim]);
 
         $this->assertClaimSectionInsertedBeforeArtifacts($this->fixture('code.no-claims.prompt.md'), $prompt, $claim);
     }
@@ -147,10 +147,10 @@ final class ReviewAuditPreparerTest extends TestCase
     public function testCoverageClaimsDoNotChangeDeterministicReportIdentity(): void
     {
         $preparer = new ReviewAuditPreparer($this->root);
-        $without = $preparer->prepare('ABC-123', '.agent-recall/current');
+        $without = $preparer->prepare('ABC-123', '.agent-loop/recall/ABC-123');
         $with = $preparer->prepare(
             'ABC-123',
-            '.agent-recall/current',
+            '.agent-loop/recall/ABC-123',
             coverageClaims: [ReviewCoverageClaim::forCriterion('tests/FooTest.php', 'returns 1')],
         );
 
@@ -162,13 +162,13 @@ final class ReviewAuditPreparerTest extends TestCase
         $claim = ReviewCoverageClaim::forCriterion('tests/FooTest.php', 'returns 1');
 
         try {
-            (new ReviewAuditPreparer($this->root))->prepare('ABC-123', '.agent-recall/current', coverageClaims: [$claim, $claim]);
+            (new ReviewAuditPreparer($this->root))->prepare('ABC-123', '.agent-loop/recall/ABC-123', coverageClaims: [$claim, $claim]);
             self::fail('Duplicate coverage claims must be rejected.');
         } catch (InvalidArgumentException $exception) {
             self::assertStringContainsString('must not repeat', $exception->getMessage());
         }
 
-        self::assertDirectoryDoesNotExist($this->root . '/.agent-recall/current/reviews');
+        self::assertDirectoryDoesNotExist($this->root . '/.agent-loop/recall/ABC-123/reviews');
     }
 
     public function testNonClaimCoverageEntryIsRejected(): void
@@ -178,7 +178,7 @@ final class ReviewAuditPreparerTest extends TestCase
 
         (new ReflectionMethod(ReviewAuditPreparer::class, 'prepare'))->invokeArgs(
             new ReviewAuditPreparer($this->root),
-            ['taskId' => 'ABC-123', 'outputDirectory' => '.agent-recall/current', 'coverageClaims' => ['tests/FooTest.php']],
+            ['taskId' => 'ABC-123', 'outputDirectory' => '.agent-loop/recall/ABC-123', 'coverageClaims' => ['tests/FooTest.php']],
         );
     }
 
@@ -204,14 +204,14 @@ final class ReviewAuditPreparerTest extends TestCase
     public function testReviewPromptsEmbedTheReviewerBriefingInsteadOfTheBuilderBriefing(): void
     {
         $this->writeCoverageWorkspace();
-        file_put_contents($this->root . '/.agent-recall/current/system.reviewer.md', "# Reviewer brief\n");
+        file_put_contents($this->root . '/.agent-loop/recall/ABC-123/system.reviewer.md', "# Reviewer brief\n");
 
-        $review = (new ReviewPromptBuilder($this->root))->buildCodeReviewPrompt('ABC-123', '.agent-recall/current');
-        $blindSpot = (new ReviewPromptBuilder($this->root))->buildBlindSpotPrompt(new ReviewReport('ABC-123', []), '.agent-recall/current');
+        $review = (new ReviewPromptBuilder($this->root))->buildCodeReviewPrompt('ABC-123', '.agent-loop/recall/ABC-123');
+        $blindSpot = (new ReviewPromptBuilder($this->root))->buildBlindSpotPrompt(new ReviewReport('ABC-123', []), '.agent-loop/recall/ABC-123');
 
         foreach ([$review, $blindSpot] as $prompt) {
-            self::assertStringContainsString("### .agent-recall/current/system.reviewer.md\n\n```text\n# Reviewer brief\n```", $prompt);
-            self::assertStringNotContainsString('### .agent-recall/current/system.md', $prompt);
+            self::assertStringContainsString("### .agent-loop/recall/ABC-123/system.reviewer.md\n\n```text\n# Reviewer brief\n```", $prompt);
+            self::assertStringNotContainsString('### .agent-loop/recall/ABC-123/system.md', $prompt);
         }
         // The blind-spot lens asks for repository examples and probes, so the prompt must not forbid reading them.
         self::assertStringContainsString('Evidence is an artifact below or a repository file you read', $blindSpot);
@@ -220,11 +220,11 @@ final class ReviewAuditPreparerTest extends TestCase
 
     private function writeCoverageWorkspace(): void
     {
-        mkdir($this->root . '/.agent-recall/current', 0o775, true);
+        mkdir($this->root . '/.agent-loop/recall/ABC-123', 0o775, true);
         mkdir($this->root . '/.agent-loop/tasks', 0o775, true);
         mkdir($this->root . '/src', 0o775, true);
-        file_put_contents($this->root . '/.agent-recall/current/meta.json', '{"task_id":"ABC-123","task_files":["src/Foo.php"]}');
-        file_put_contents($this->root . '/.agent-recall/current/system.md', "# Brief\n\n```php\necho 1;\n```\n");
+        file_put_contents($this->root . '/.agent-loop/recall/ABC-123/meta.json', '{"task_id":"ABC-123","task_files":["src/Foo.php"]}');
+        file_put_contents($this->root . '/.agent-loop/recall/ABC-123/system.md', "# Brief\n\n```php\necho 1;\n```\n");
         file_put_contents($this->root . '/.agent-loop/tasks/ABC-123.md', "# ABC-123\n\nAcceptance:\n- returns 1\n");
         file_put_contents($this->root . '/src/Foo.php', "<?php echo 1;\n");
     }
@@ -237,6 +237,6 @@ final class ReviewAuditPreparerTest extends TestCase
 
     private function blindSpotPromptPath(): string
     {
-        return $this->root . '/.agent-recall/current/reviews/ABC-123.blindspots.prompt.md';
+        return $this->root . '/.agent-loop/recall/ABC-123/reviews/ABC-123.blindspots.prompt.md';
     }
 }

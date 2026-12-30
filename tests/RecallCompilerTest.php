@@ -335,8 +335,8 @@ final class RecallCompilerTest extends TestCase
         $outcomes = [
             [
                 'task_id' => 'ITPNG-100',
-                'guidance_used' => ['g-1'],
-                'harmful' => ['g-1'],
+                'guidance_id' => 'g-1',
+                'outcome' => 'harmful',
                 'comment' => 'Caused side effects'
             ]
         ];
@@ -765,9 +765,8 @@ final class RecallCompilerTest extends TestCase
         $meta = json_decode((new RecallPromptBuilder())->buildMetaJson(new TaskBrief('ITPNG-123', '', ['src/Auth/Login.php']), $result), true);
         self::assertSame('constraint.project.auth.no-direct-session-access', $meta['selected_constraints'][0]['id']);
 
-        $draft = json_decode((new RecallPromptBuilder())->buildRecallLogDraft(new TaskBrief('ITPNG-123', '', ['src/Auth/Login.php']), $result), true);
-        self::assertSame(['constraint.project.auth.no-direct-session-access'], $draft['constraints_used']);
-        self::assertSame(['proposal.2026-06-13.001'], $draft['applied_proposals']);
+        $draft = json_decode((new RecallPromptBuilder())->buildRecallLogDraft(new TaskBrief('ITPNG-123', '', ['src/Auth/Login.php']), $result, 'compilation.ITPNG-123.001'), true);
+        self::assertSame(['constraint.project.auth.no-direct-session-access'], array_column($draft['evaluated_guidance'], 'guidance_id'));
     }
 
     public function testLoadsPhpcsConstraintManifestAndBuildsPhpcsValidationPlan(): void
@@ -853,8 +852,8 @@ final class RecallCompilerTest extends TestCase
         $outcomes = [
             [
                 'task_id' => 'ITPNG-100',
-                'guidance_used' => ['g-unknown'],
-                'harmful' => [],
+                'guidance_id' => 'g-unknown',
+                'outcome' => 'helpful',
             ],
             [
                 'task_id' => 'ITPNG-101',
@@ -885,11 +884,8 @@ final class RecallCompilerTest extends TestCase
         $outcomes = [
             [
                 'task_id' => 'ITPNG-100',
-                'guidance_used' => ['proposal.2026-06-13.002'],
-                'applied_proposals' => ['proposal.2026-06-13.002'],
-                'selected' => ['proposal.2026-06-13.002'],
-                'helpful' => ['proposal.2026-06-13.002'],
-                'harmful' => [],
+                'guidance_id' => 'proposal.2026-06-13.002',
+                'outcome' => 'helpful',
             ],
         ];
 
@@ -1117,11 +1113,9 @@ final class RecallCompilerTest extends TestCase
         self::assertStringContainsString('## Guidance: g-1', $validationPlan);
         self::assertStringContainsString('- make test', $validationPlan);
 
-        $recallLog = $builder->buildRecallLogDraft($task, $result);
+        $recallLog = $builder->buildRecallLogDraft($task, $result, 'compilation.ITPNG-123.001');
         $logData = json_decode($recallLog, true);
         self::assertSame('ITPNG-123', $logData['task_id']);
-        self::assertSame(['g-1'], $logData['applied_proposals']);
-        self::assertSame([], $logData['helpful']);
         self::assertSame([], $logData['guidance_outcomes']);
         self::assertStringContainsString('unjudged selections are neutral', $logData['comment']);
     }
@@ -1134,19 +1128,13 @@ final class RecallCompilerTest extends TestCase
         $outcomes = [
             [
                 'task_id' => 'ITPNG-100',
-                'selected' => ['g-1'],
-                'helpful' => [],
-                'irrelevant' => ['g-1'],
-                'harmful' => [],
-                'result' => 'successful',
+                'guidance_id' => 'g-1',
+                'outcome' => 'irrelevant',
             ],
             [
                 'task_id' => 'ITPNG-101',
-                'selected' => ['g-1'],
-                'helpful' => ['g-1'],
-                'irrelevant' => [],
-                'harmful' => [],
-                'result' => 'violation_detected',
+                'guidance_id' => 'g-1',
+                'outcome' => 'helpful',
             ],
         ];
 
@@ -1162,11 +1150,10 @@ final class RecallCompilerTest extends TestCase
             'helpful_count' => 1,
             'irrelevant_count' => 1,
             'harmful_count' => 0,
-            'violation_detected_count' => 1,
         ], $result->outcomeStats['g-1']);
 
         $systemMd = (new RecallPromptBuilder())->buildSystemMd(new TaskBrief('ITPNG-123', '', ['src/Auth/OAuth.php']), '', $result);
-        self::assertStringContainsString('selected=2, helpful=1, irrelevant=1, harmful=0, violation_detected=1', $systemMd);
+        self::assertStringContainsString('selected=2, helpful=1, irrelevant=1, harmful=0', $systemMd);
     }
 
     public function testIrrelevantOutcomeRemainsUsageDataWithoutCreatingTaskWarning(): void
@@ -1201,7 +1188,7 @@ final class RecallCompilerTest extends TestCase
             $result,
         );
         self::assertStringNotContainsString('Outcome-Driven Warnings', $systemMd);
-        self::assertStringContainsString('selected=1, helpful=0, irrelevant=1, harmful=0, violation_detected=0', $systemMd);
+        self::assertStringContainsString('selected=1, helpful=0, irrelevant=1, harmful=0', $systemMd);
     }
 
     public function testPromptBuilderIncludesHardConstraintExecutionContract(): void
@@ -1228,116 +1215,31 @@ final class RecallCompilerTest extends TestCase
         self::assertStringContainsString('make phpstan STATIC_ANALYSE_FILES="modules/admin/SystemSession/SystemSessionView.php"', $systemMd);
     }
 
-    public function testOutcomeLoggerLogsOutcomeDraftSuccessfully(): void
+    public function testOutcomeLoggerNeedsTheCompilationTheOutcomesAnswer(): void
     {
-        // Setup proposals in directory
-        $proposalData = [
-            'id' => 'proposal.2026-06-08.001',
-            'action' => 'ADD',
-            'target_type' => 'skill',
-            'target' => 'auth',
-            'scope' => ['src/Auth'],
-            'status' => 'approved'
-        ];
-        file_put_contents($this->root . '/proposals/approved/proposal.2026-06-08.001.json', json_encode($proposalData));
-
         $draftPath = $this->root . '/recall-log.draft.json';
-        file_put_contents($draftPath, json_encode([
-            'task_id' => 'ITPNG-123',
-            'session' => 'session_123',
-            'guidance_used' => ['proposal.2026-06-08.001'],
-            'applied_proposals' => ['proposal.2026-06-08.001'],
-            'helpful' => ['proposal.2026-06-08.001'],
-            'irrelevant' => [],
-            'harmful' => [],
-            'comment' => 'It worked well'
-        ]));
+        file_put_contents($draftPath, json_encode(['task_id' => 'ITPNG-123', 'guidance_used' => [], 'helpful' => []], JSON_THROW_ON_ERROR));
 
-        $logger = new OutcomeLogger();
-        $outcomeId = $logger->log($this->root, $draftPath, 'lars', 'commit_abc123');
-
-        self::assertFileExists($this->root . '/history/outcomes.jsonl');
-        $outcomesContent = file_get_contents($this->root . '/history/outcomes.jsonl');
-        self::assertIsString($outcomesContent);
-        
-        $outcome = json_decode($outcomesContent, true);
-        self::assertSame($outcomeId, $outcome['id']);
-        self::assertSame('ITPNG-123', $outcome['task_id']);
-        self::assertSame('lars', $outcome['actor']);
-        self::assertSame('commit_abc123', $outcome['commit']);
-        self::assertSame('It worked well', $outcome['comment']);
-        self::assertSame('successful', $outcome['result']);
+        try {
+            (new OutcomeLogger())->log($this->root, $draftPath, 'lars', 'commit_abc123');
+            self::fail('A draft without a compilation must not be logged.');
+        } catch (\RuntimeException $exception) {
+            self::assertStringContainsString('requires non-empty string: compilation_id', $exception->getMessage());
+        }
+        self::assertFileDoesNotExist($this->root . '/history/outcomes.jsonl');
     }
 
-    public function testOutcomeLoggerThrowsOnInvalidGuidanceReference(): void
+    public function testASessionSummaryOfAnEarlierVersionIsRefusedWithTheMigration(): void
     {
-        $draftPath = $this->root . '/recall-log.draft.json';
-        file_put_contents($draftPath, json_encode([
-            'task_id' => 'ITPNG-123',
-            'session' => 'session_123',
-            'guidance_used' => ['non_existent_proposal'],
-            'applied_proposals' => [],
-            'helpful' => [],
-            'irrelevant' => [],
-            'harmful' => []
-        ]));
+        if (!is_dir($this->root . '/history')) {
+            mkdir($this->root . '/history');
+        }
+        file_put_contents($this->root . '/history/outcomes.jsonl', '{"id":"outcome.2026-06-20.001","task_id":"ITPNG-1","harmful":["g-1"]}' . "\n");
 
-        $logger = new OutcomeLogger();
         $this->expectException(\RuntimeException::class);
-        $this->expectExceptionMessage("referenced guidance 'non_existent_proposal' does not exist");
-        $logger->log($this->root, $draftPath, 'lars', 'commit_abc123');
+        $this->expectExceptionMessage('agent-learning migrate');
+        (new RecallRepository())->loadOutcomes($this->root);
     }
-
-    public function testOutcomeLoggerRequiresExplicitFeedbackForSelectedGuidance(): void
-    {
-        $proposalData = [
-            'id' => 'proposal.2026-06-08.001',
-            'action' => 'ADD',
-            'target_type' => 'skill',
-            'target' => 'auth',
-            'scope' => ['src/Auth'],
-            'status' => 'approved'
-        ];
-        file_put_contents($this->root . '/proposals/approved/proposal.2026-06-08.001.json', json_encode($proposalData));
-
-        $draftPath = $this->root . '/recall-log.draft.json';
-        file_put_contents($draftPath, json_encode([
-            'task_id' => 'ITPNG-123',
-            'session' => 'session_123',
-            'guidance_used' => ['proposal.2026-06-08.001'],
-            'selected' => ['proposal.2026-06-08.001'],
-            'applied_proposals' => ['proposal.2026-06-08.001'],
-            'helpful' => [],
-            'irrelevant' => [],
-            'harmful' => [],
-        ]));
-
-        $logger = new OutcomeLogger();
-        $this->expectException(\RuntimeException::class);
-        $this->expectExceptionMessage("selected guidance 'proposal.2026-06-08.001' must be marked helpful, irrelevant, or harmful");
-        $logger->log($this->root, $draftPath, 'lars', 'commit_abc123');
-    }
-
-    public function testOutcomeLoggerThrowsOnInvalidResult(): void
-    {
-        $draftPath = $this->root . '/recall-log.draft.json';
-        file_put_contents($draftPath, json_encode([
-            'task_id' => 'ITPNG-123',
-            'session' => 'session_123',
-            'guidance_used' => [],
-            'applied_proposals' => [],
-            'helpful' => [],
-            'irrelevant' => [],
-            'harmful' => [],
-            'result' => 'incredible'
-        ]));
-
-        $logger = new OutcomeLogger();
-        $this->expectException(\RuntimeException::class);
-        $this->expectExceptionMessage("unsupported outcome result value in draft");
-        $logger->log($this->root, $draftPath, 'lars', 'commit_abc123');
-    }
-
 
     public function testCompileAllowsEmptyGuidanceSelection(): void
     {
@@ -1391,10 +1293,6 @@ final class RecallCompilerTest extends TestCase
         self::assertSame('dogfood-empty-guidance', $draft['task_id']);
         self::assertSame([], $draft['evaluated_guidance']);
         self::assertSame([], $draft['guidance_outcomes']);
-        // The event path never reads the legacy outcome-record fields.
-        foreach (['id', 'session', 'guidance_used', 'constraints_used', 'applied_proposals', 'selected', 'applied', 'helpful', 'irrelevant', 'harmful', 'result'] as $legacyField) {
-            self::assertArrayNotHasKey($legacyField, $draft);
-        }
 
         // The comment lists the allowed outcome values; no field may use one.
         unset($draft['comment']);

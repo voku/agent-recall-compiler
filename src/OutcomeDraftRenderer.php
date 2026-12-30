@@ -10,7 +10,7 @@ final readonly class OutcomeDraftRenderer
     {
     }
 
-    public function render(TaskBrief $task, SelectionResult|RecallResult $result, ?string $compilationId = null): string
+    public function render(TaskBrief $task, SelectionResult|RecallResult $result, string $compilationId): string
     {
         return $this->builder->buildRecallLogDraft($task, $result instanceof SelectionResult ? $result->toRecallResult() : $result, $compilationId);
     }

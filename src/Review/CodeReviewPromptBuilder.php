@@ -9,7 +9,7 @@ final class CodeReviewPromptBuilder
     public function __construct(private readonly string $workspacePath) {}
 
     /** @param list<ReviewCoverageClaim> $coverageClaims */
-    public function build(string $taskId, string $outputDir = '.agent-recall/current', ?ReviewPromptOptions $options = null, array $coverageClaims = []): string
+    public function build(string $taskId, string $outputDir, ?ReviewPromptOptions $options = null, array $coverageClaims = []): string
     {
         $prompt = (new ReviewPromptBuilder($this->workspacePath))->buildCodeReviewPrompt($taskId, $outputDir, $coverageClaims);
         $parts = explode("\n", $prompt, 2);

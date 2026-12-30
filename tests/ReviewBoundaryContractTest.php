@@ -51,7 +51,7 @@ final class ReviewBoundaryContractTest extends TestCase
         self::assertStringContainsString('Semantic review: NOT EXECUTED by this command', $result['output']);
 
         $markdown = (string) file_get_contents(
-            $this->root . '/.agent-recall/current/reviews/ABC-123.blindspots.md',
+            $this->root . '/.agent-loop/recall/ABC-123/reviews/ABC-123.blindspots.md',
         );
         self::assertStringContainsString('# Deterministic blind-spot evidence audit for ABC-123', $markdown);
         self::assertStringContainsString('does not mean the semantic L2 blind-spot review has been executed', $markdown);

@@ -190,16 +190,7 @@ final readonly class AgentLearningNoteProjectionSource implements TaskAwareLearn
      */
     private function identityDepths(array $lineage): array
     {
-        if (array_key_exists('identity_depths', $lineage)) {
-            return $this->losslessDepths($lineage['identity_depths']);
-        }
-
-        return $this->legacyDepths($lineage['depth_by_identity_id'] ?? null);
-    }
-
-    /** @return list<array{identity_id: string, depth: int}> */
-    private function losslessDepths(mixed $value): array
-    {
+        $value = $lineage['identity_depths'] ?? null;
         if (!is_array($value) || !array_is_list($value)) {
             throw new RuntimeException('Learning lineage envelope requires identity_depths list.');
         }
@@ -214,33 +205,6 @@ final readonly class AgentLearningNoteProjectionSource implements TaskAwareLearn
             $identityId = $this->string($entry, 'identity_id', 'Learning lineage identity depth');
             $depth = $entry['depth'] ?? null;
             if (!is_int($depth) || $depth < 0) {
-                throw new RuntimeException('Learning lineage envelope contains an invalid identity depth.');
-            }
-            if (in_array($identityId, $seen, true)) {
-                throw new RuntimeException('Learning lineage envelope contains a duplicate identity depth.');
-            }
-            $seen[] = $identityId;
-            $result[] = [
-                'identity_id' => $identityId,
-                'depth' => $depth,
-            ];
-        }
-
-        return $result;
-    }
-
-    /** @return list<array{identity_id: string, depth: int}> */
-    private function legacyDepths(mixed $value): array
-    {
-        if (!is_array($value)) {
-            throw new RuntimeException('Learning lineage envelope requires depth_by_identity_id.');
-        }
-
-        $result = [];
-        $seen = [];
-        foreach ($value as $identityId => $depth) {
-            $identityId = trim((string) $identityId);
-            if ($identityId === '' || !is_int($depth) || $depth < 0) {
                 throw new RuntimeException('Learning lineage envelope contains an invalid identity depth.');
             }
             if (in_array($identityId, $seen, true)) {

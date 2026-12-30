@@ -33,11 +33,11 @@ final class ReviewReportReaderTest extends TestCase
         $reader = new ReviewReportReader($this->root);
 
         self::assertSame(
-            $this->root . '/.agent-recall/current/reviews/ABC-123.blindspots.json',
-            $reader->jsonPath('ABC-123', '.agent-recall/current'),
+            $this->root . '/.agent-loop/recall/ABC-123/reviews/ABC-123.blindspots.json',
+            $reader->jsonPath('ABC-123', '.agent-loop/recall/ABC-123'),
         );
-        self::assertNull($reader->read('ABC-123', '.agent-recall/current'));
-        self::assertDirectoryDoesNotExist($this->root . '/.agent-recall/current/reviews');
+        self::assertNull($reader->read('ABC-123', '.agent-loop/recall/ABC-123'));
+        self::assertDirectoryDoesNotExist($this->root . '/.agent-loop/recall/ABC-123/reviews');
     }
 
     public function testReadsTypedReportBoundToExactPersistedBytes(): void
@@ -61,7 +61,7 @@ final class ReviewReportReaderTest extends TestCase
         ) . "\n";
         $path = $this->writeReport('ABC-123', $contents);
 
-        $artifact = (new ReviewReportReader($this->root))->read('ABC-123', '.agent-recall/current');
+        $artifact = (new ReviewReportReader($this->root))->read('ABC-123', '.agent-loop/recall/ABC-123');
 
         self::assertNotNull($artifact);
         self::assertSame($path, $artifact->jsonPath);
@@ -95,7 +95,7 @@ final class ReviewReportReaderTest extends TestCase
         $this->expectException(RuntimeException::class);
         $this->expectExceptionMessage('status does not match its findings');
 
-        (new ReviewReportReader($this->root))->read('ABC-123', '.agent-recall/current');
+        (new ReviewReportReader($this->root))->read('ABC-123', '.agent-loop/recall/ABC-123');
     }
 
     public function testRejectsInvalidBindingInsteadOfWeakeningIt(): void
@@ -113,7 +113,7 @@ final class ReviewReportReaderTest extends TestCase
         $this->expectException(RuntimeException::class);
         $this->expectExceptionMessage('Review evidence binding requires Contract revision and implementation snapshot together.');
 
-        (new ReviewReportReader($this->root))->read('ABC-123', '.agent-recall/current');
+        (new ReviewReportReader($this->root))->read('ABC-123', '.agent-loop/recall/ABC-123');
     }
 
     public function testRejectsVersionTwoReportWithoutBindingFields(): void
@@ -129,7 +129,7 @@ final class ReviewReportReaderTest extends TestCase
         $this->expectException(RuntimeException::class);
         $this->expectExceptionMessage('requires contract_revision and implementation_snapshot fields');
 
-        (new ReviewReportReader($this->root))->read('ABC-123', '.agent-recall/current');
+        (new ReviewReportReader($this->root))->read('ABC-123', '.agent-loop/recall/ABC-123');
     }
 
     public function testRejectsReportForAnotherTask(): void
@@ -147,12 +147,12 @@ final class ReviewReportReaderTest extends TestCase
         $this->expectException(RuntimeException::class);
         $this->expectExceptionMessage('task_id does not match the requested task');
 
-        (new ReviewReportReader($this->root))->read('ABC-123', '.agent-recall/current');
+        (new ReviewReportReader($this->root))->read('ABC-123', '.agent-loop/recall/ABC-123');
     }
 
     private function writeReport(string $taskId, string $contents): string
     {
-        $directory = $this->root . '/.agent-recall/current/reviews';
+        $directory = $this->root . '/.agent-loop/recall/ABC-123/reviews';
         if (!is_dir($directory) && !mkdir($directory, 0o775, true) && !is_dir($directory)) {
             throw new RuntimeException('Unable to create review fixture directory.');
         }

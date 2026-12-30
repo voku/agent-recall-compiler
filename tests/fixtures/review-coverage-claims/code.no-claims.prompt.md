@@ -26,22 +26,13 @@ Preserve the terminal `STATUS: findings|clean|blocked` result. Do not treat it a
 
 ## Artifacts
 
-### .agent-loop/tasks/ABC-123.md
-
-```text
-# ABC-123
-
-Acceptance:
-- returns 1
-```
-
-### .agent-recall/current/meta.json
+### .agent-loop/recall/ABC-123/meta.json
 
 ```text
 {"task_id":"ABC-123","task_files":["src/Foo.php"]}
 ```
 
-### .agent-recall/current/system.md
+### .agent-loop/recall/ABC-123/system.md
 
 ````text
 # Brief
@@ -50,6 +41,15 @@ Acceptance:
 echo 1;
 ```
 ````
+
+### .agent-loop/tasks/ABC-123.md
+
+```text
+# ABC-123
+
+Acceptance:
+- returns 1
+```
 
 ### src/Foo.php
 

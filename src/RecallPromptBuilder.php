@@ -613,11 +613,8 @@ final class RecallPromptBuilder
         return preg_match('~[A-Za-z0-9_./-]+\.php\b~', $command) !== 1;
     }
 
-    public function buildRecallLogDraft(TaskBrief $task, RecallResult $result, ?string $compilationId = null): string
+    public function buildRecallLogDraft(TaskBrief $task, RecallResult $result, string $compilationId): string
     {
-        $selectedIds = array_map(static fn(RecallGuidance $g) => $g->id, $result->selectedGuidance);
-        $selectedConstraintIds = array_map(static fn(ConstraintManifest $c) => $c->id, $result->selectedConstraints);
-        $sourceProposalIds = array_map(static fn(ConstraintManifest $c) => $c->sourceProposal, $result->selectedConstraints);
         $selectedById = [];
         foreach ($result->evaluatedGuidance as $evaluatedGuidance) {
             if ($evaluatedGuidance->selected) {
@@ -664,25 +661,6 @@ final class RecallPromptBuilder
             'guidance_outcomes' => [],
             'comment' => $this->guidanceOutcomeInstructions(),
         ];
-        if ($compilationId === null) {
-            // Legacy outcome-record fields. With a compilation_id the logger takes
-            // the event path, which never reads them, so they are not pre-filled
-            // there: their presence suggested they mattered.
-            $data += [
-                'id' => 'outcome.' . (new DateTimeImmutable('now'))->format('Y-m-d') . '.000',
-                'session' => 'sess_placeholder',
-                'guidance_used' => $selectedIds,
-                'constraints_used' => $selectedConstraintIds,
-                'applied_proposals' => array_values(array_unique([...$selectedIds, ...$sourceProposalIds])),
-                'selected' => array_values(array_unique([...$selectedIds, ...$selectedConstraintIds])),
-                'applied' => [],
-                'helpful' => [],
-                'irrelevant' => [],
-                'harmful' => [],
-                'result' => 'successful',
-            ];
-        }
-
         return json_encode($data, JSON_PRETTY_PRINT | JSON_UNESCAPED_SLASHES | JSON_UNESCAPED_UNICODE | JSON_THROW_ON_ERROR);
     }
 
@@ -750,19 +728,16 @@ final class RecallPromptBuilder
             $stats['irrelevant_count'] === 0
             &&
             $stats['harmful_count'] === 0
-            &&
-            $stats['violation_detected_count'] === 0
         ) {
             return null;
         }
 
         return sprintf(
-            'selected=%d, helpful=%d, irrelevant=%d, harmful=%d, violation_detected=%d',
+            'selected=%d, helpful=%d, irrelevant=%d, harmful=%d',
             $stats['selected_count'],
             $stats['helpful_count'],
             $stats['irrelevant_count'],
             $stats['harmful_count'],
-            $stats['violation_detected_count'],
         );
     }
 

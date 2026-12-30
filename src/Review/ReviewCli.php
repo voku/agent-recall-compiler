@@ -14,8 +14,6 @@ use voku\AgentRecallCompiler\RecallRootResolver;
 
 final class ReviewCli
 {
-    private const string FORMER_DIRECTORY = '.agent-recall/current';
-
     /** @var list<ReviewCoverageClaim> */
     private array $coverageClaims = [];
 
@@ -141,25 +139,16 @@ final class ReviewCli
         }
 
         // Output may also lie below the learning root, where `--root` used to start every path.
-        $directories = $outputDir === '' ? [self::compileDirectory($taskId), self::FORMER_DIRECTORY] : [$outputDir];
+        $outputDir = $outputDir === '' ? self::compileDirectory($taskId) : $outputDir;
         foreach ([$project, $learningRoot] as $workspace) {
-            foreach ($directories as $candidate) {
-                if (ReviewedOutput::existsFor($workspace . '/' . $candidate, $taskId)) {
-                    return $workspace;
-                }
+            if (ReviewedOutput::existsFor($workspace . '/' . $outputDir, $taskId)) {
+                return $workspace;
             }
         }
 
-        if ($isUnclaimed) {
-            $reader = new CompiledRecallOutputReader();
-            foreach ($directories as $candidate) {
-                if ($reader->read($workingDirectory . '/' . $candidate)?->describesTask($taskId) === true) {
-                    return $workingDirectory;
-                }
-            }
-        }
-
-        return $project;
+        return $isUnclaimed && (new CompiledRecallOutputReader())->read($workingDirectory . '/' . $outputDir)?->describesTask($taskId) === true
+            ? $workingDirectory
+            : $project;
     }
 
     private function inWorkspace(string $workspacePath): self
@@ -175,7 +164,7 @@ final class ReviewCli
     {
         $outputDir = $parsed->stringOption('output-dir');
         if ($outputDir === null || trim($outputDir) === '') {
-            $outputDir = $this->defaultOutputDirectory($taskId);
+            $outputDir = self::compileDirectory($taskId);
         }
 
         try {
@@ -194,14 +183,7 @@ final class ReviewCli
         }
     }
 
-    /** Where `compile` writes by default, or the former shared directory for a task that was not compiled there. */
-    private function defaultOutputDirectory(string $taskId): string
-    {
-        $directory = self::compileDirectory($taskId);
-
-        return is_file(rtrim($this->workspacePath, '/') . '/' . $directory . '/meta.json') ? $directory : self::FORMER_DIRECTORY;
-    }
-
+    /** Where `compile` writes by default. */
     private static function compileDirectory(string $taskId): string
     {
         return '.agent-loop/recall/' . $taskId;
@@ -290,7 +272,7 @@ TXT . self::optionParser('blindspots')->describeOptions();
     {
         $options = [
             new CommandOption('root', 'PATH', 'Project that relative paths start from, or its learning root (default: <cwd>). A host such as agent-loop passes its own project and ignores this option.'),
-            new CommandOption('output-dir', 'PATH', 'Recall output directory of the task (default: .agent-loop/recall/<task-id>, or .agent-recall/current if that has none).'),
+            new CommandOption('output-dir', 'PATH', 'Recall output directory of the task (default: .agent-loop/recall/<task-id>).'),
             // A host such as agent-loop appends its configured language and tone; the first value wins.
             new CommandOption('language', 'TAG', 'Language of the review (default: en). The first value wins.', repeatable: true),
             new CommandOption('tone', 'measured|direct|unflinching', 'Tone of the review (default: measured). The first value wins.', repeatable: true),

@@ -552,51 +552,48 @@ final class CliInputTest extends TestCase
         yield 'without project_root' => ['{"schema_version":"1.0"}'];
     }
 
-    public function testReviewReadsTheSharedOutputDirectoryOnlyForItsTask(): void
+    public function testReviewFindsTheOutputInTheWorkingDirectoryWhenNoProjectNamesTheLearningRoot(): void
     {
         $this->guidance('infra/learning');
         unlink($this->root . '/.agent-loop/init.json');
         mkdir($this->root . '/infra/learning/tools');
         copy($this->root . '/tools/check.php', $this->root . '/infra/learning/tools/check.php');
         [$exit, , $stderr] = $this->recall([
-            'compile', '--task', 'DEMO-1', '--description', 'Greet', '--file', 'src/Greeter.php', '--root', 'infra/learning', '--output-dir', '.agent-recall/current',
+            'compile', '--task', 'DEMO-1', '--description', 'Greet', '--file', 'src/Greeter.php', '--root', 'infra/learning',
         ]);
         self::assertSame(0, $exit, $stderr);
 
         [$exit, $stdout, $stderr] = $this->recall(['review', 'blindspots', 'DEMO-1', '--root', 'infra/learning']);
         self::assertSame(0, $exit, $stdout . $stderr);
-        self::assertFileExists($this->root . '/.agent-recall/current/reviews/DEMO-1.blindspots.md');
-
-        $this->recall(['review', 'blindspots', 'DEMO-2', '--root', 'infra/learning']);
-        self::assertFileDoesNotExist($this->root . '/.agent-recall/current/reviews/DEMO-2.blindspots.md');
+        self::assertFileExists($this->root . '/.agent-loop/recall/DEMO-1/reviews/DEMO-1.blindspots.md');
     }
 
     public function testReviewRefusesTheOutputOfAnotherTask(): void
     {
         $this->guidance('.agent-loop/learning');
         $compile = ['compile', '--description', 'Greet', '--file', 'src/Greeter.php'];
-        [$exit, , $stderr] = $this->recall([...$compile, '--task', 'DEMO-1', '--output-dir', '.agent-recall/current']);
+        [$exit, , $stderr] = $this->recall([...$compile, '--task', 'DEMO-1', '--output-dir', '.agent-loop/recall/DEMO-1']);
         self::assertSame(0, $exit, $stderr);
 
         foreach (['blindspots', 'code'] as $command) {
-            foreach ([[], ['--root', '.'], ['--output-dir', '.agent-recall/current'], ['--output-dir', $this->root . '/.agent-recall/current']] as $options) {
+            foreach ([['--output-dir', '.agent-loop/recall/DEMO-1'], ['--output-dir', $this->root . '/.agent-loop/recall/DEMO-1']] as $options) {
                 [$exit, $stdout, $stderr] = $this->recall(['review', $command, 'DEMO-2', ...$options]);
                 self::assertSame(1, $exit, $stdout);
                 self::assertSame('', $stdout);
                 self::assertSame(
-                    '[ERROR] The compiled output in ' . $this->root . '/.agent-recall/current is for task DEMO-1, not for DEMO-2.'
+                    '[ERROR] The compiled output in ' . $this->root . '/.agent-loop/recall/DEMO-1 is for task DEMO-1, not for DEMO-2.'
                     . " Run compile for DEMO-2, or name the directory of its output with --output-dir.\n",
                     $stderr,
                 );
             }
         }
-        self::assertDirectoryDoesNotExist($this->root . '/.agent-recall/current/reviews');
+        self::assertDirectoryDoesNotExist($this->root . '/.agent-loop/recall/DEMO-1/reviews');
     }
 
     public function testReviewLooksForItsTaskBelowTheLearningRootToo(): void
     {
         $this->guidance('.agent-loop/learning');
-        foreach (['DEMO-1' => '.agent-recall/current', 'DEMO-2' => '.agent-loop/learning/.agent-recall/current'] as $task => $directory) {
+        foreach (['DEMO-1' => '.agent-loop/recall/DEMO-1', 'DEMO-2' => '.agent-loop/learning/.agent-loop/recall/DEMO-2'] as $task => $directory) {
             [$exit, , $stderr] = $this->recall(['compile', '--task', $task, '--description', 'Greet', '--file', 'src/Greeter.php', '--output-dir', $directory]);
             self::assertSame(0, $exit, $stderr);
         }
@@ -604,7 +601,7 @@ final class CliInputTest extends TestCase
         [$exit, $stdout, $stderr] = $this->recall(['review', 'blindspots', 'DEMO-2', '--root', '.']);
 
         self::assertSame(0, $exit, $stdout . $stderr);
-        self::assertFileExists($this->root . '/.agent-loop/learning/.agent-recall/current/reviews/DEMO-2.blindspots.md');
+        self::assertFileExists($this->root . '/.agent-loop/learning/.agent-loop/recall/DEMO-2/reviews/DEMO-2.blindspots.md');
     }
 
     public function testThePrintedLogCommandAcceptsPathsThatStartWithDashes(): void
@@ -654,17 +651,17 @@ final class CliInputTest extends TestCase
     public function testReviewPrefersTheOutputOfTheProjectToOldOutputBelowTheLearningRoot(): void
     {
         $this->guidance('.agent-loop/learning');
-        foreach (['.agent-loop/learning/.agent-recall/current', '.agent-recall/current'] as $directory) {
+        foreach (['.agent-loop/learning/.agent-loop/recall/DEMO-1', '.agent-loop/recall/DEMO-1'] as $directory) {
             [$exit, , $stderr] = $this->recall(['compile', '--task', 'DEMO-1', '--description', 'Greet', '--file', 'src/Greeter.php', '--output-dir', $directory]);
             self::assertSame(0, $exit, $stderr);
         }
 
-        foreach ([[], ['--output-dir', '.agent-recall/current']] as $output) {
+        foreach ([[], ['--output-dir', '.agent-loop/recall/DEMO-1']] as $output) {
             [$exit, $stdout, $stderr] = $this->recall(['review', 'blindspots', 'DEMO-1', '--root', '.', ...$output]);
             self::assertSame(0, $exit, $stdout . $stderr);
         }
-        self::assertFileExists($this->root . '/.agent-recall/current/reviews/DEMO-1.blindspots.md');
-        self::assertDirectoryDoesNotExist($this->root . '/.agent-loop/learning/.agent-recall/current/reviews');
+        self::assertFileExists($this->root . '/.agent-loop/recall/DEMO-1/reviews/DEMO-1.blindspots.md');
+        self::assertDirectoryDoesNotExist($this->root . '/.agent-loop/learning/.agent-loop/recall/DEMO-1/reviews');
     }
 
     /** @param list<string> $output */
@@ -690,7 +687,7 @@ final class CliInputTest extends TestCase
     {
         foreach (['.', '.agent-loop/learning'] as $root) {
             yield 'relative, --root ' . $root => ['recall/DEMO-1', $root, ['--output-dir', 'recall/DEMO-1']];
-            yield 'default, --root ' . $root => ['.agent-recall/current', $root, []];
+            yield 'default, --root ' . $root => ['.agent-loop/recall/DEMO-1', $root, []];
         }
     }
 
@@ -820,20 +817,6 @@ final class CliInputTest extends TestCase
             self::assertStringContainsString(' .agent-loop/recall/DEMO-1/reviews/DEMO-1.', $stdout);
         }
         self::assertDirectoryDoesNotExist($this->root . '/.agent-recall');
-    }
-
-    public function testReviewKeepsItsFormerDirectoryForATaskCompiledThere(): void
-    {
-        [$exit, , $stderr] = $this->recall([
-            'compile', '--task', 'DEMO-1', '--description', 'Greet', '--file', 'src/Greeter.php', '--output-dir', '.agent-recall/current',
-        ]);
-        self::assertSame(0, $exit, $stderr);
-
-        [$exit, $stdout, $stderr] = $this->recall(['review', 'blindspots', 'DEMO-1']);
-
-        self::assertSame(0, $exit, $stdout . $stderr);
-        self::assertFileExists($this->root . '/.agent-recall/current/reviews/DEMO-1.blindspots.md');
-        self::assertDirectoryDoesNotExist($this->root . '/.agent-loop/recall');
     }
 
     public function testLogOutcomeSaysWhatItRecorded(): void
