@@ -22,11 +22,11 @@ final class ReviewCliCoverageClaimsTest extends TestCase
     protected function setUp(): void
     {
         $this->root = sys_get_temp_dir() . '/agent-recall-review-cli-claims-' . bin2hex(random_bytes(6));
-        mkdir($this->root . '/.agent-recall/current', 0o775, true);
+        mkdir($this->root . '/.agent-loop/recall/ABC-123', 0o775, true);
         mkdir($this->root . '/.agent-loop/tasks', 0o775, true);
         mkdir($this->root . '/src', 0o775, true);
-        file_put_contents($this->root . '/.agent-recall/current/meta.json', '{"task_id":"ABC-123","task_files":["src/Foo.php"]}');
-        file_put_contents($this->root . '/.agent-recall/current/system.md', "# Brief\n\n```php\necho 1;\n```\n");
+        file_put_contents($this->root . '/.agent-loop/recall/ABC-123/meta.json', '{"task_id":"ABC-123","task_files":["src/Foo.php"]}');
+        file_put_contents($this->root . '/.agent-loop/recall/ABC-123/system.md', "# Brief\n\n```php\necho 1;\n```\n");
         file_put_contents($this->root . '/.agent-loop/tasks/ABC-123.md', "# ABC-123\n\nAcceptance:\n- returns 1\n");
         file_put_contents($this->root . '/src/Foo.php', "<?php echo 1;\n");
     }
@@ -111,6 +111,6 @@ final class ReviewCliCoverageClaimsTest extends TestCase
 
     private function path(string $suffix): string
     {
-        return $this->root . '/.agent-recall/current/reviews/ABC-123.' . $suffix;
+        return $this->root . '/.agent-loop/recall/ABC-123/reviews/ABC-123.' . $suffix;
     }
 }

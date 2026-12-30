@@ -93,9 +93,9 @@ final class SecurityAuditContainmentTest extends TestCase
     {
         $outside = $this->root . '/private-source.php';
         file_put_contents($outside, 'PRIVATE_SOURCE_CONTENT');
-        mkdir($this->root . '/.agent-recall/current', 0775, true);
+        mkdir($this->root . '/.agent-loop/recall/ABC-123', 0775, true);
         mkdir($this->root . '/src', 0775, true);
-        file_put_contents($this->root . '/.agent-recall/current/meta.json', json_encode([
+        file_put_contents($this->root . '/.agent-loop/recall/ABC-123/meta.json', json_encode([
             'task_id' => 'TASK-1',
             'task_files' => ['src/linked.php'],
         ], JSON_THROW_ON_ERROR));
@@ -103,14 +103,14 @@ final class SecurityAuditContainmentTest extends TestCase
             self::markTestSkipped('symlink() is not available.');
         }
 
-        $prompt = (new ReviewPromptBuilder($this->root))->buildCodeReviewPrompt('TASK-1', '.agent-recall/current');
+        $prompt = (new ReviewPromptBuilder($this->root))->buildCodeReviewPrompt('TASK-1', '.agent-loop/recall/ABC-123');
 
         self::assertStringNotContainsString('PRIVATE_SOURCE_CONTENT', $prompt);
     }
 
     public function testReviewFileWriterRefusesSymlinkAndOutOfWorkspaceTargets(): void
     {
-        $directory = $this->root . '/.agent-recall/current/reviews';
+        $directory = $this->root . '/.agent-loop/recall/ABC-123/reviews';
         mkdir($directory, 0775, true);
         $outsideFile = $this->root . '/outside-review.md';
         file_put_contents($outsideFile, 'original review');

@@ -20,10 +20,10 @@ final class ModelOutputTrustBoundaryTest extends TestCase
     {
         $this->root = sys_get_temp_dir() . '/agent-recall-model-trust-' . bin2hex(random_bytes(6));
         mkdir($this->root, 0o775, true);
-        mkdir($this->root . '/.agent-recall/current', 0o775, true);
+        mkdir($this->root . '/.agent-loop/recall/ABC-123', 0o775, true);
 
         file_put_contents(
-            $this->root . '/.agent-recall/current/meta.json',
+            $this->root . '/.agent-loop/recall/ABC-123/meta.json',
             '{"task_id":"ABC-123","task_files":[]}',
         );
     }
@@ -45,8 +45,8 @@ final class ModelOutputTrustBoundaryTest extends TestCase
         $report = new ReviewReport('ABC-123', []);
 
         $prompts = [
-            (new BlindSpotPromptBuilder($this->root))->build($report, '.agent-recall/current'),
-            (new CodeReviewPromptBuilder($this->root))->build('ABC-123', '.agent-recall/current'),
+            (new BlindSpotPromptBuilder($this->root))->build($report, '.agent-loop/recall/ABC-123'),
+            (new CodeReviewPromptBuilder($this->root))->build('ABC-123', '.agent-loop/recall/ABC-123'),
         ];
 
         foreach ($prompts as $prompt) {
@@ -62,7 +62,7 @@ final class ModelOutputTrustBoundaryTest extends TestCase
     {
         $prompt = (new BlindSpotPromptBuilder($this->root))->build(
             new ReviewReport('ABC-123', []),
-            '.agent-recall/current',
+            '.agent-loop/recall/ABC-123',
         );
 
         self::assertStringContainsString(

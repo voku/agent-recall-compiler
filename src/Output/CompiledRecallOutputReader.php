@@ -21,26 +21,12 @@ final readonly class CompiledRecallOutputReader
         return (new CompiledRecallOutputPaths($outputDirectory))->identity();
     }
 
-    /**
-     * Resolve the canonical task output, falling back to Recall's legacy current
-     * projection only when that projection explicitly identifies the same task.
-     */
+    /** The output compiled for this task, or null when there is none. */
     public function readForTask(string $recallRoot, string $taskId): ?CompiledRecallOutput
     {
         $this->assertValidTaskId($taskId);
 
-        $root = rtrim($recallRoot, '/\\');
-        $canonical = $this->read($root . '/' . $taskId);
-        if ($canonical !== null) {
-            return $canonical;
-        }
-
-        $current = $this->read($root . '/current');
-        if ($current !== null && $current->describesTask($taskId)) {
-            return $current;
-        }
-
-        return null;
+        return $this->read(rtrim($recallRoot, '/\\') . '/' . $taskId);
     }
 
     /**

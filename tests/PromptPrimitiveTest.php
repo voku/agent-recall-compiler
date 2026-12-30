@@ -61,7 +61,7 @@ final class PromptPrimitiveTest extends TestCase
         mkdir($workspace, 0o775, true);
 
         try {
-            $prompt = (new CodeReviewPromptBuilder($workspace))->build('ABC-123', '.agent-recall/current');
+            $prompt = (new CodeReviewPromptBuilder($workspace))->build('ABC-123', '.agent-loop/recall/ABC-123');
         } finally {
             rmdir($workspace);
         }

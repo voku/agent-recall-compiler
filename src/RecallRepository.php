@@ -235,6 +235,13 @@ final class RecallRepository
                     if (isset($record['schema_version']) && $record['schema_version'] !== '1.0') {
                         throw new RuntimeException("unsupported outcomes schema version: " . $record['schema_version']);
                     }
+                    if (is_string($record['id'] ?? null) && str_starts_with($record['id'], 'outcome.')) {
+                        throw new RuntimeException(sprintf(
+                            '%s holds session summaries of an earlier version (%s). Run "agent-learning migrate", or "agent-loop setup migrate" in an Agent Loop project.',
+                            $outcomesPath,
+                            $record['id'],
+                        ));
+                    }
                     $outcomes[] = $record;
                 }
             } catch (\JsonException) {

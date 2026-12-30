@@ -19,23 +19,12 @@ final readonly class CompiledContextExplanationReader
     public function readForTask(string $recallRoot, string $taskId): ?CompiledContextExplanation
     {
         $root = rtrim($recallRoot, '/\\');
-        $outputReader = new CompiledRecallOutputReader();
-
-        $canonical = $outputReader->read($root . '/' . $taskId);
-        if ($canonical !== null) {
-            if (!$canonical->describesTask($taskId)) {
-                throw new RuntimeException('Canonical Recall output does not describe requested task: ' . $taskId);
-            }
-
-            return $this->read($root . '/' . $taskId);
+        $output = (new CompiledRecallOutputReader())->read($root . '/' . $taskId);
+        if ($output !== null && !$output->describesTask($taskId)) {
+            throw new RuntimeException('Canonical Recall output does not describe requested task: ' . $taskId);
         }
 
-        $current = $outputReader->read($root . '/current');
-        if ($current !== null && $current->describesTask($taskId)) {
-            return $this->read($root . '/current');
-        }
-
-        return null;
+        return $output === null ? null : $this->read($root . '/' . $taskId);
     }
 
     public function read(string $outputDirectory): ?CompiledContextExplanation
@@ -203,7 +192,7 @@ final readonly class CompiledContextExplanationReader
     }
 
     /**
-     * @return array<string, array{selected_count:int, helpful_count:int, irrelevant_count:int, harmful_count:int, violation_detected_count:int}>
+     * @return array<string, array{selected_count:int, helpful_count:int, irrelevant_count:int, harmful_count:int}>
      */
     private function bundleOutcomeStats(string $directory, string $expectedBundleSha256): array
     {
@@ -221,7 +210,7 @@ final readonly class CompiledContextExplanationReader
     }
 
     /**
-     * @return array<string, array{selected_count:int, helpful_count:int, irrelevant_count:int, harmful_count:int, violation_detected_count:int}>
+     * @return array<string, array{selected_count:int, helpful_count:int, irrelevant_count:int, harmful_count:int}>
      */
     private function outcomeStats(mixed $value): array
     {
@@ -240,7 +229,6 @@ final readonly class CompiledContextExplanationReader
                 'helpful_count' => $this->outcomeCount($stats, $guidanceId, 'helpful_count'),
                 'irrelevant_count' => $this->outcomeCount($stats, $guidanceId, 'irrelevant_count'),
                 'harmful_count' => $this->outcomeCount($stats, $guidanceId, 'harmful_count'),
-                'violation_detected_count' => $this->outcomeCount($stats, $guidanceId, 'violation_detected_count'),
             ];
         }
 

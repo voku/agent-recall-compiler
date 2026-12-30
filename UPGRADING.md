@@ -1,5 +1,14 @@
 # Upgrading
 
+## One kind of outcome record, and one output directory per task
+
+There is no fallback for either change.
+
+- **Session summaries.** `log-outcome` accepted a draft without a `compilation_id` and wrote a session summary (`outcome.*`) into `history/outcomes.jsonl`. It now refuses such a draft; `compile` always writes one with a `compilation_id`. A history that still holds a summary stops `compile` with a message that names the migration: `vendor/bin/agent-learning migrate` (needs `voku/agent-learning` 0.28), or `vendor/bin/agent-loop setup migrate` in an Agent Loop project. The migration names guidance that a summary called harmful, because `compile` no longer warns about it.
+- **`violation_detected`** is gone from the usage line of a briefing and from `outcome_stats`. Only session summaries could set it.
+- **The shared output directory.** `.agent-recall/current` and `<recall root>/current` are no longer looked up. If a task was compiled there, run `compile` again; it writes to `.agent-loop/recall/<task-id>`. Or name the old directory with `--output-dir`, which takes any directory.
+- **PHP API.** `RecallPromptBuilder::buildRecallLogDraft()` and `OutcomeDraftRenderer::render()` require the compilation id, and `CodeReviewPromptBuilder::build()` the output directory.
+
 ## A directory finds the notes inside it, and a briefing shows validated Findings
 
 Both need `voku/agent-learning` 0.27.3 or newer. With an older version, a directory finds only the notes inside it that share a tag with the task or come from the same task, and there are no Findings. Without it, nothing here applies.
@@ -39,10 +48,6 @@ The search takes the nearest learning root whatever it holds. Before, `log-outco
 ## `review --root` names the project
 
 On the command line, relative paths of `review blindspots` and `review code` start from the project that `--root` names, by its directory or by its learning root. Before, they started from the learning root. A path below the learning root is still used if it has compiled output and the project has none there. For a learning root that no project names, the output that `compile` wrote below the working directory is used.
-
-## `review` reads the default directory of `compile`
-
-Without `--output-dir`, `review blindspots` and `review code` read `.agent-loop/recall/<task-id>` if the task has compiled output there, and `.agent-recall/current` otherwise. Before, they always read `.agent-recall/current`. If you compile to `.agent-recall/current` and an older output of the same task is still below `.agent-loop/recall/`, pass `--output-dir .agent-recall/current`.
 
 ## Packaged skills and prompt assets move to `resources/skills/`
 

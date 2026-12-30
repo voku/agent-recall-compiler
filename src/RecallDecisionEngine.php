@@ -185,36 +185,17 @@ final class RecallDecisionEngine
         $selectedOutcomeIds = array_values(array_unique([...$selectedGuidanceIds, ...$selectedConstraintIds, ...$selectedConstraintSourceProposals]));
         $outcomeStats = $this->buildOutcomeStats($selectedOutcomeIds, $outcomes);
         foreach ($outcomes as $outcome) {
-            if (isset($outcome['guidance_id'], $outcome['outcome']) && is_string($outcome['guidance_id']) && is_string($outcome['outcome'])) {
-                if (in_array($outcome['guidance_id'], $selectedOutcomeIds, true)) {
-                    if ($outcome['outcome'] === OutcomeValue::HARMFUL->value) {
-                        $warnings[] = sprintf(
-                            "Guidance '%s' was previously marked as HARMFUL in task '%s'. Reason: %s",
-                            $outcome['guidance_id'],
-                            $outcome['task_id'] ?? 'unknown',
-                            $outcome['comment'] ?? 'None provided',
-                        );
-                    }
-                }
-                continue;
-            }
-
-            $guidanceUsed = $outcome['guidance_used'] ?? [];
-            $appliedProposals = $outcome['applied_proposals'] ?? [];
-            
-            $intersect = array_intersect($selectedGuidanceIds, array_merge($guidanceUsed, $appliedProposals));
-            if ($intersect !== []) {
-                $harmful = $outcome['harmful'] ?? [];
-                foreach ($intersect as $gid) {
-                    if (in_array($gid, $harmful, true)) {
-                        $warnings[] = sprintf(
-                            "Guidance '%s' was previously marked as HARMFUL in task '%s'. Reason: %s",
-                            $gid,
-                            $outcome['task_id'] ?? 'unknown',
-                            $outcome['comment'] ?? 'None provided'
-                        );
-                    }
-                }
+            $guidanceId = $outcome['guidance_id'] ?? null;
+            if (is_string($guidanceId)
+                && in_array($guidanceId, $selectedOutcomeIds, true)
+                && ($outcome['outcome'] ?? null) === OutcomeValue::HARMFUL->value
+            ) {
+                $warnings[] = sprintf(
+                    "Guidance '%s' was previously marked as HARMFUL in task '%s'. Reason: %s",
+                    $guidanceId,
+                    $outcome['task_id'] ?? 'unknown',
+                    $outcome['comment'] ?? 'None provided',
+                );
             }
         }
 
@@ -239,16 +220,9 @@ final class RecallDecisionEngine
         // instead of blocking every later compile of the repository.
         $unknownOutcomeIds = [];
         foreach ($outcomes as $outcome) {
-            $referencedIds = [];
-            if (isset($outcome['guidance_id']) && is_string($outcome['guidance_id'])) {
-                $referencedIds[] = $outcome['guidance_id'];
-            }
-            $guidanceUsed = $outcome['guidance_used'] ?? [];
-            $appliedProposals = $outcome['applied_proposals'] ?? [];
-            foreach (array_merge($referencedIds, $guidanceUsed, $appliedProposals) as $refId) {
-                if (is_string($refId) && !in_array($refId, $allKnownIds, true)) {
-                    $unknownOutcomeIds[$refId] = ($unknownOutcomeIds[$refId] ?? 0) + 1;
-                }
+            $guidanceId = $outcome['guidance_id'] ?? null;
+            if (is_string($guidanceId) && !in_array($guidanceId, $allKnownIds, true)) {
+                $unknownOutcomeIds[$guidanceId] = ($unknownOutcomeIds[$guidanceId] ?? 0) + 1;
             }
         }
         foreach ($unknownOutcomeIds as $unknownId => $count) {
@@ -423,7 +397,7 @@ final class RecallDecisionEngine
     /**
      * @param list<string> $selectedIds
      * @param list<array<string, mixed>> $outcomes
-     * @return array<string, array{selected_count: int, helpful_count: int, irrelevant_count: int, harmful_count: int, violation_detected_count: int}>
+     * @return array<string, array{selected_count: int, helpful_count: int, irrelevant_count: int, harmful_count: int}>
      */
     private function buildOutcomeStats(array $selectedIds, array $outcomes): array
     {
@@ -434,81 +408,24 @@ final class RecallDecisionEngine
                 'helpful_count' => 0,
                 'irrelevant_count' => 0,
                 'harmful_count' => 0,
-                'violation_detected_count' => 0,
             ];
         }
 
         foreach ($outcomes as $outcome) {
-            if (isset($outcome['guidance_id'], $outcome['outcome']) && is_string($outcome['guidance_id']) && is_string($outcome['outcome'])) {
-                $id = $outcome['guidance_id'];
-                if (!isset($stats[$id])) {
-                    continue;
-                }
-                $stats[$id]['selected_count']++;
-                if ($outcome['outcome'] === OutcomeValue::HELPFUL->value) {
-                    $stats[$id]['helpful_count']++;
-                }
-                if ($outcome['outcome'] === OutcomeValue::IRRELEVANT->value) {
-                    $stats[$id]['irrelevant_count']++;
-                }
-                if ($outcome['outcome'] === OutcomeValue::HARMFUL->value) {
-                    $stats[$id]['harmful_count']++;
-                }
+            $id = $outcome['guidance_id'] ?? null;
+            if (!is_string($id) || !isset($stats[$id])) {
                 continue;
             }
-
-            $selected = $this->stringList($outcome['selected'] ?? array_merge(
-                $this->stringList($outcome['guidance_used'] ?? []),
-                $this->stringList($outcome['constraints_used'] ?? []),
-            ));
-            $helpful = $this->stringList($outcome['helpful'] ?? []);
-            $irrelevant = $this->stringList($outcome['irrelevant'] ?? []);
-            $harmful = $this->stringList($outcome['harmful'] ?? []);
-            $referenced = array_values(array_unique([...$selected, ...$helpful, ...$irrelevant, ...$harmful]));
-
-            foreach ($selected as $id) {
-                if (isset($stats[$id])) {
-                    $stats[$id]['selected_count']++;
-                }
-            }
-            foreach ($helpful as $id) {
-                if (isset($stats[$id])) {
-                    $stats[$id]['helpful_count']++;
-                }
-            }
-            foreach ($irrelevant as $id) {
-                if (isset($stats[$id])) {
-                    $stats[$id]['irrelevant_count']++;
-                }
-            }
-            foreach ($harmful as $id) {
-                if (isset($stats[$id])) {
-                    $stats[$id]['harmful_count']++;
-                }
-            }
-            if (($outcome['result'] ?? null) === 'violation_detected') {
-                foreach ($referenced as $id) {
-                    if (isset($stats[$id])) {
-                        $stats[$id]['violation_detected_count']++;
-                    }
-                }
-            }
+            ++$stats[$id]['selected_count'];
+            match ($outcome['outcome'] ?? null) {
+                OutcomeValue::HELPFUL->value => ++$stats[$id]['helpful_count'],
+                OutcomeValue::IRRELEVANT->value => ++$stats[$id]['irrelevant_count'],
+                OutcomeValue::HARMFUL->value => ++$stats[$id]['harmful_count'],
+                default => null,
+            };
         }
 
         return $stats;
-    }
-
-    /**
-     * @param mixed $value
-     * @return list<string>
-     */
-    private function stringList(mixed $value): array
-    {
-        if (!is_array($value)) {
-            return [];
-        }
-
-        return array_values(array_filter($value, 'is_string'));
     }
 
     /**

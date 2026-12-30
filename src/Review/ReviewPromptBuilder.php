@@ -115,7 +115,6 @@ final class ReviewPromptBuilder
         return [
             '.agent-loop/tasks/' . $taskId . '.md',
             '.agent-loop/todo/cards/' . $taskId . '.md',
-            '.agent-loop/todo/jira/' . $taskId . '.md',
         ];
     }
 

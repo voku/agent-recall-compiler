@@ -11,7 +11,7 @@ final readonly class CompiledContextExplanation
      * @param list<CompiledGuidanceDecision> $guidance
      * @param list<CompiledContextExplainItem> $items
      * @param list<string> $warnings
-     * @param array<string, array{selected_count:int, helpful_count:int, irrelevant_count:int, harmful_count:int, violation_detected_count:int}> $outcomeStats
+     * @param array<string, array{selected_count:int, helpful_count:int, irrelevant_count:int, harmful_count:int}> $outcomeStats
      * @param list<string> $integrityFailures
      */
     public function __construct(

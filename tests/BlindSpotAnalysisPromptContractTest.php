@@ -51,7 +51,7 @@ final class BlindSpotAnalysisPromptContractTest extends TestCase
         try {
             $prompt = (new BlindSpotPromptBuilder($workspace))->build(
                 new ReviewReport('ABC-123', []),
-                '.agent-recall/current',
+                '.agent-loop/recall/ABC-123',
             );
         } finally {
             rmdir($workspace);

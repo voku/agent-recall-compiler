@@ -49,7 +49,7 @@ Expose missing validation, missing outcome logging, mismatched selected guidance
 ## Deterministic preflight findings
 
 - [FAIL] missing_validation_plan: The compiled validation plan is missing.
-  - Expected file: .agent-recall/current/validation-plan.md
+  - Expected file: .agent-loop/recall/ABC-123/validation-plan.md
 - [WARN] missing_validation_evidence: No validation evidence marker was found near recall artifacts.
   - Searched markers: PHPStan, phpstan, PHPUnit, phpunit, composer ci, composer test, tests passed
 - [WARN] missing_outcome_closeout: No evidence shows recall outcome close-out was prepared or logged.
@@ -66,22 +66,13 @@ Close readiness must be BLOCKED, NEEDS HUMAN REVIEW, or READY FOR HUMAN CLOSE.
 
 ## Artifacts
 
-### .agent-loop/tasks/ABC-123.md
-
-```text
-# ABC-123
-
-Acceptance:
-- returns 1
-```
-
-### .agent-recall/current/meta.json
+### .agent-loop/recall/ABC-123/meta.json
 
 ```text
 {"task_id":"ABC-123","task_files":["src/Foo.php"]}
 ```
 
-### .agent-recall/current/system.md
+### .agent-loop/recall/ABC-123/system.md
 
 ````text
 # Brief
@@ -90,3 +81,12 @@ Acceptance:
 echo 1;
 ```
 ````
+
+### .agent-loop/tasks/ABC-123.md
+
+```text
+# ABC-123
+
+Acceptance:
+- returns 1
+```

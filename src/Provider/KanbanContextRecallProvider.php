@@ -11,8 +11,8 @@ use voku\AgentRecallCompiler\RecallRootConfig;
 use voku\AgentRecallCompiler\TaskBrief;
 
 /**
- * Consumes a stable board-fact projection supplied either through the legacy
- * standalone CLI path or directly by an embedding host. It intentionally does
+ * Consumes a stable board-fact projection supplied either as a file (the
+ * standalone CLI) or directly by an embedding host. It intentionally does
  * not parse board Markdown or link against agent-kanban: board ownership
  * remains there and this compiler only sees bounded facts.
  */

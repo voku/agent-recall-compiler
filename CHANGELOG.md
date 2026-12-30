@@ -6,6 +6,14 @@ The format follows Keep a Changelog, and this project uses semantic versioning w
 
 ## [Unreleased]
 
+### Removed
+
+- **Breaking:** the session summary (`outcome.*`), an outcome record without a compilation. `log-outcome` still wrote one for a draft without a `compilation_id`, although `voku/agent-learning` has refused new ones for a long time. What earlier summaries added to the outcome counts of a briefing is no longer counted. `log-outcome` refuses such a draft, and `compile` refuses a history that holds summaries and names `agent-learning migrate`. The count `violation_detected`, which only summaries could set, is gone.
+- **Breaking:** the shared output directory. `review`, `CompiledRecallOutputReader` and `CompiledContextExplanationReader` read the output of a task from its own directory and no longer fall back to `.agent-recall/current` or `<recall root>/current`. A directory that you name yourself (`--output-dir`) is read as before.
+- `review` no longer looks for a card in `.agent-loop/todo/jira/`, and LearningNote lineage is read only in the form that `voku/agent-learning` ^0.27 writes.
+
+See [UPGRADING.md](UPGRADING.md#one-kind-of-outcome-record-and-one-output-directory-per-task).
+
 ## [0.31.7] - 2026-12-27
 
 ### Changed

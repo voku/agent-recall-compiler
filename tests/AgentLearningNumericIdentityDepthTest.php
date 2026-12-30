@@ -29,24 +29,6 @@ final class AgentLearningNumericIdentityDepthTest extends TestCase
         self::assertSame($selection->identityDepths, $selection->observation()['identity_depths']);
     }
 
-    public function testLegacyDepthMapRemainsReadableForNumericTaskId(): void
-    {
-        $selection = (new AgentLearningNoteProjectionSource(LegacyNumericLearningLineageService::class))->forTask(
-            '/tmp/learning',
-            '403',
-        );
-
-        self::assertSame(
-            [
-                [
-                    'identity_id' => '403',
-                    'depth' => 0,
-                ],
-            ],
-            $selection->identityDepths,
-        );
-    }
-
     public function testDuplicateLosslessIdentityDepthFailsExplicitly(): void
     {
         $this->expectException(RuntimeException::class);
@@ -66,18 +48,7 @@ final class LosslessNumericLearningLineageService
         string $taskId,
         ?string $projectRoot = null,
     ): NumericLearningTaskPrecedentResult {
-        return new NumericLearningTaskPrecedentResult($taskId, lossless: true, duplicate: false);
-    }
-}
-
-final class LegacyNumericLearningLineageService
-{
-    public function precedentsForTask(
-        string $learningRoot,
-        string $taskId,
-        ?string $projectRoot = null,
-    ): NumericLearningTaskPrecedentResult {
-        return new NumericLearningTaskPrecedentResult($taskId, lossless: false, duplicate: false);
+        return new NumericLearningTaskPrecedentResult($taskId, duplicate: false);
     }
 }
 
@@ -88,7 +59,7 @@ final class DuplicateNumericLearningLineageService
         string $taskId,
         ?string $projectRoot = null,
     ): NumericLearningTaskPrecedentResult {
-        return new NumericLearningTaskPrecedentResult($taskId, lossless: true, duplicate: true);
+        return new NumericLearningTaskPrecedentResult($taskId, duplicate: true);
     }
 }
 
@@ -96,7 +67,6 @@ final readonly class NumericLearningTaskPrecedentResult
 {
     public function __construct(
         private string $taskId,
-        private bool $lossless,
         private bool $duplicate,
     ) {
     }
@@ -113,24 +83,17 @@ final readonly class NumericLearningTaskPrecedentResult
             'truncated' => false,
         ];
 
-        if ($this->lossless) {
-            $lineage['identity_depths'] = [
-                [
-                    'identity_id' => $this->taskId,
-                    'depth' => 0,
-                ],
+        $lineage['identity_depths'] = [
+            [
+                'identity_id' => $this->taskId,
+                'depth' => 0,
+            ],
+        ];
+        if ($this->duplicate) {
+            $lineage['identity_depths'][] = [
+                'identity_id' => $this->taskId,
+                'depth' => 1,
             ];
-            if ($this->duplicate) {
-                $lineage['identity_depths'][] = [
-                    'identity_id' => $this->taskId,
-                    'depth' => 1,
-                ];
-            }
-
-            // Deliberately malformed legacy field: the lossless owner projection must win.
-            $lineage['depth_by_identity_id'] = ['ignored' => 'invalid'];
-        } else {
-            $lineage['depth_by_identity_id'] = [$this->taskId => 0];
         }
 
         return [
