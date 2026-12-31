@@ -39,8 +39,6 @@ Run:
 composer ci
 ```
 
-This includes strict Composer validation, PHPUnit, and PHPStan with the repository's explicit analysis memory budget.
-
 ## Releases
 
 Releases are marker-driven. First land a release-ready commit whose own `CHANGELOG.md` contains the version, then add `.release/<version>.json` pointing to that exact commit. The release workflow validates ancestry and immutable tag identity; do not retarget existing tags.
